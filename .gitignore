@@ -6,3 +6,4 @@ logs/
 __pycache__/
 *.tmp
 src/.dl_vectors.lock
+scripts_watch.sh
