@@ -15,6 +15,7 @@ NPROBE, TOPK = 256, 3
 CODES, IDS = IDX / 'IVF4096,FlatIP.list_codes_tab.pt', IDX / 'IVF4096,FlatIP.list_ids_tab.pt'
 PSGS_URL = 'https://dl.fbaipublicfiles.com/dpr/wikipedia_split/psgs_w100.tsv.gz'
 PSGS = DATA / 'psgs_w100.tsv.gz'
+PSGS_SIZE = 4694541059
 D = WORK / STAGE
 if is_done(STAGE):
     raise SystemExit(0)
@@ -89,7 +90,8 @@ if not texts_f.exists():
     for o in theirs:  # also their ids, to learn the id offset and text format
         for d in o['retrieval_result_iter_1']:
             want |= {int(d['id']), int(d['id']) + 1}
-    subprocess.run(['curl', '-sS', '-L', '-C', '-', '--retry', '20', '-o', str(PSGS), PSGS_URL], check=True)
+    if not (PSGS.exists() and PSGS.stat().st_size == PSGS_SIZE):  # prefetched: no network needed here
+        subprocess.run(['curl', '-sS', '-L', '-C', '-', '--retry', '20', '-o', str(PSGS), PSGS_URL], check=True)
     import gzip
     got = {}
     csv.field_size_limit(10 ** 8)
