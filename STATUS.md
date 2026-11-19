@@ -1,10 +1,10 @@
 # Status
 
-## Now (2026-11-19 14:00)
-- Running: `run_all.sh` (nohup). Stage 5 generation, Iter-RetGen a0 on NQ, then HotpotQA, TriviaQA, then HyDE and SubQuestion (about 12 to 14 h total).
-- Running in parallel: 64.5 GB vector download for the Stage 5b exact retrieval pass (curl, resumable, about 2 h).
-- Done: Stages 0 to 4. Reproduction of TeleRAG Tables 1 and 3 from its logs passes except Iter-RetGen Table 3 (DECISIONS 30, 31).
-- Simulator, checks and figures were tested end to end on TeleRAG's GPT-3.5 logs (128 NQ questions): A1 matches the repo rule exactly, checks 2 to 4 pass.
+## Now (2026-11-19 16:05)
+- Running: `run_all.sh` (nohup). Stage 5 HyDE generation, NQ 954/1,024 at 5.1 s per generation; HotpotQA and TriviaQA next (about 3 h), then SubQuestion (about 4 to 5 h), Stage 5b, Iter-RetGen round 1, Stages 6 to 9.
+- Done: Stages 0 to 4, Iter-RetGen a0 for all 3 datasets (3,072 generations).
+- Running in parallel: 64.5 GB vector download, 52.9 GB done. Survived network drops (DNS failures and a receive timeout around 15:30 to 16:00); curl resumes from the partial file. About 1 h left at the current 3 MB/s.
+- Disk: 20 GiB free, enough for the remaining 11.7 GB; the vector file is deleted after Stage 5b.
 - Recovery after any interruption: `nohup ./run_all.sh > logs/run_all.log 2>&1 &`
 
 ## Log
@@ -16,3 +16,5 @@
 - 2026-11-19 13:25 Stage 3 repro triviaqa: hyde hit 0.889 @ 7 GB, overlap 0.733, subq hit 0.771 @ 7 GB, overlap 0.617, iter hit 0.476 @ 2 GB, overlap 0.917, selfrag hit 0.711 @ 2.75 GB, overlap 1.000
 - 2026-11-19 13:28 Stage 4 q-in encoded: 3 x 1,024 embeddings in work/probe/
 - 2026-11-19 13:53 Stage 5 iter0 nq: 1024 lines in iter_nq.jsonl, 0.42 h
+- 2026-11-19 14:17 Stage 5 iter0 hotpotqa: 1024 lines in iter_hotpotqa.jsonl, 0.26 h
+- 2026-11-19 14:39 Stage 5 iter0 triviaqa: 1024 lines in iter_triviaqa.jsonl, 0.37 h
