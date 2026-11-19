@@ -19,6 +19,8 @@ def per_seed(with_choices=False):
     out, choices = [], []
     for p in PIPES:
         for ds in DATASETS:
+            if not (WORK / 'sim' / f'{p}_{ds}_seed2.parquet').exists():
+                continue
             ind = pd.read_parquet(WORK / 'sim' / f'{p}_{ds}_indep.parquet')
             for s in (0, 1, 2):
                 d = pd.concat([ind, pd.read_parquet(WORK / 'sim' / f'{p}_{ds}_seed{s}.parquet')])

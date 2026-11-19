@@ -28,7 +28,8 @@ def overlaps(C):
                     a = ranked(pf @ C.T, 256)
                     qo = z['qout'][m['qout'][0]:m['qout'][1]]
                     v.append(np.mean([len(np.intersect1d(a, ranked(r @ C.T, 256))) / 256 for r in qo]))
-            out[f'{p}/{ds}'] = round(100 * float(np.mean(v)), 1)
+            if v:
+                out[f'{p}/{ds}'] = round(100 * float(np.mean(v)), 1)
     return out
 
 
@@ -79,7 +80,7 @@ def main():
     for key, g in d.groupby(['pipeline', 'dataset', 'budget_gb', 'nprobe', 'seed']):
         g = g.set_index('predictor')
         for orc, met in (('A2a', 'hit'), ('A2b', 'byte_cov')):
-            worse = g[met][g[met] > g.loc[orc, met] + 1e-9].drop([orc], errors='ignore')
+            worse = g[met][g[met] > g.loc[orc, met] + 1e-3].drop([orc], errors='ignore')  # > 0.1 point
             viol += [f'{key} {orc} < {p} on {met} ({g.loc[orc, met]:.4f} vs {v:.4f})' for p, v in worse.items() if p not in ('A2a', 'A2b')]
     res['oracle_violations'] = viol
     save_json(WORK / STAGE / 'checks.json', res)

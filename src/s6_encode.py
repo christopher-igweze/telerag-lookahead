@@ -66,7 +66,7 @@ def main(pipes=('selfrag', 'iter', 'subq', 'hyde'), datasets=DATASETS, done=True
     for pipe in pipes:
         for ds in datasets:
             its = items(pipe, ds)
-            assert pipe == 'selfrag' or len(its) >= 1024, (pipe, ds, len(its))
+            assert its, (pipe, ds)  # fewer than 1,024 only if generations were skipped (ground rule 8)
             for b in range(0, len(its), BATCH):
                 f = WORK / STAGE / f'{pipe}_{ds}_{b // BATCH:03d}.npz'
                 if f.exists():

@@ -22,7 +22,7 @@ NPROBES = [256, 128, 512]
 KS = [4, 8, 16]
 AS = [0.25, 0.5, 0.75]
 LAMBDAS = [0.0, 0.05, 0.1, 0.2, 0.5, 1.0]  # A5 weight in standardized units
-MIB = 2 ** 20
+UNIT = 2 ** 18  # knapsack unit, 256 KiB
 CAP = budget_bytes(VM_CAP_GB)
 C, NB = load_index()
 NB = NB.astype(np.int64)
@@ -82,7 +82,11 @@ def oracle(vals, cached, used, budget):
     for i in o:
         if spent + b[i] <= capb:
             g[i], spent = True, spent + b[i]
-    d = knap(v, np.ceil(b / MIB).astype(np.int64), int(capb // MIB))
+    d = knap(v, np.ceil(b / UNIT).astype(np.int64), int(capb // UNIT))
+    left = capb - b[d].sum()  # repair: rounding up leaves slack, fill it by value per byte
+    for i in o:
+        if not d[i] and b[i] <= left:
+            d[i], left = True, left - b[i]
     sel = d if v[d].sum() > v[g].sum() else g
     assert b[sel].sum() <= capb
     cached[cand[sel]] = True
@@ -164,15 +168,23 @@ def run_policy(qwins, steps_fn, rows, name, scale=None):
 
 
 def run_oracles(qwins, rows):
+    """Per-round oracle; for multi-round questions also a lookahead variant (a round values a cluster by
+    its weight in this and every later round, since cached clusters persist). Keep the better per question."""
     for B in BUDGETS:
         for n in NPROBES:
             for name, idx in (('A2a', 0), ('A2b', 1)):
-                cached, used, h, by, miss = np.zeros(len(C), bool), 0, 0.0, 0.0, 0
-                for w in qwins:
-                    wh, wb, um = w['tg'][n]
-                    used = oracle(w['tg'][n][idx], cached, used, budget_bytes(B))
-                    h, by, miss = h + wh[cached].sum(), by + wb[cached].sum(), miss + int(NB[um & ~cached].sum())
-                rows.append((qwins[0]['qid'], name, B, n, h / len(qwins), by / len(qwins), miss))
+                best = None
+                for look in ((False, True) if len(qwins) > 1 else (False,)):
+                    cached, used, h, by, miss = np.zeros(len(C), bool), 0, 0.0, 0.0, 0
+                    for i, w in enumerate(qwins):
+                        wh, wb, um = w['tg'][n]
+                        vals = sum(x['tg'][n][idx] for x in qwins[i:]) if look else w['tg'][n][idx]
+                        used = oracle(vals, cached, used, budget_bytes(B))
+                        h, by, miss = h + wh[cached].sum(), by + wb[cached].sum(), miss + int(NB[um & ~cached].sum())
+                    r = (qwins[0]['qid'], name, B, n, h / len(qwins), by / len(qwins), miss)
+                    if best is None or r[4 + idx] > best[4 + idx]:
+                        best = r
+                rows.append(best)
 
 
 COLS = ['qid', 'config', 'budget_gb', 'nprobe', 'hit', 'byte_cov', 'missed_bytes']
@@ -206,7 +218,9 @@ def fit(Q, train):
     tw = [w for qw in Q if qw[0]['qid'] in train for w in qw]
     m = {}
     rounds = sorted({w['round'] for w in tw})
-    ridge = RidgeCV(alphas=[0.1, 1, 10, 100, 1000]).fit(np.stack([w['pf'] for w in tw]), np.stack([w['qout_mean'] for w in tw]))
+    # drift = q-out - q-in, so ridge shrinkage falls back to A1's q-in rather than to the mean query
+    Xtr = np.stack([w['pf'] for w in tw])
+    ridge = RidgeCV(alphas=[0.1, 1, 10, 100, 1000]).fit(Xtr, np.stack([w['qout_mean'] for w in tw]) - Xtr)
     m['ridge'] = ridge
     for name, key in (('A4', 's_pf'), ('best', 'drift')):
         m[name] = {}
@@ -214,7 +228,7 @@ def fit(Q, train):
             tab = np.zeros(A1_DEPTH // 8)
             ws = [w for w in tw if w['round'] == r]
             for w in ws:
-                s = w['s_pf'] if key == 's_pf' else ridge.predict(w['pf'][None])[0] @ C.T
+                s = w['s_pf'] if key == 's_pf' else (w['pf'] + ridge.predict(w['pf'][None])[0]) @ C.T
                 o = top(s)[0]
                 tab += w['tg'][256][0][o].reshape(-1, 8).mean(1)
             m[name][r] = tab / len(ws) + 1e-12
@@ -232,7 +246,7 @@ def simulate_seed(Q, train, pipe):
     m = fit(Q, train)
     for qw in Q:
         for w in qw:
-            w['s_drift'] = m['ridge'].predict(w['pf'][None])[0] @ C.T
+            w['s_drift'] = (w['pf'] + m['ridge'].predict(w['pf'][None])[0]) @ C.T
     # A7 scale factors: normalized within the scored set (train or test) so its mean budget is B
     scale_pred, scale_orc = {}, {}
     for part in (True, False):

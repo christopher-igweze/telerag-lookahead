@@ -42,7 +42,8 @@ def add_derived(d, scan):
         a = base[met]
         idx = d.set_index(key).index
         den = (o.reindex(idx).values - a.reindex(idx).values)
-        d[f'gap_closed_{met}'] = np.where(np.abs(den) > 1e-9, (d[met].values - a.reindex(idx).values) / np.where(den == 0, 1, den), np.nan)
+        # undefined when the oracle is within 1 point of A1 (nothing left to close)
+        d[f'gap_closed_{met}'] = np.where(den > 0.01, (d[met].values - a.reindex(idx).values) / np.where(den == 0, 1, den), np.nan)
     return d
 
 
@@ -110,7 +111,7 @@ def fig_gap(s):
         ax.set_title(NAMES[p], fontsize=10, color=INK, loc='left')
         for sp in ax.spines.values():
             sp.set_visible(False)
-    fig.suptitle('Hit-rate gap closed vs A1, % of (count oracle - A1); nprobe 256, mean of 3 datasets x 3 splits',
+    fig.suptitle('Hit-rate gap closed vs A1, % of (count oracle - A1); blank where the oracle is within 1 point of A1; nprobe 256, mean of 3 datasets x 3 splits',
                  fontsize=9, color=INK2, x=0.01, ha='left')
     fig.tight_layout(rect=(0, 0, 1, 0.93))
     fig.savefig(RESULTS / 'figures' / 'fig2_gap_closed.png', dpi=150)
@@ -128,10 +129,10 @@ def fig_k(s):
                 r = s[(s.pipeline == p) & (s.predictor == pred) & (s.metric == 'hit') & (s.nprobe == 256) & (s.dataset == 'all') & (s.budget_gb == b)]
                 a = s[(s.pipeline == p) & (s.predictor == 'A1') & (s.metric == 'hit') & (s.nprobe == 256) & (s.dataset == 'all') & (s.budget_gb == b)]
                 ys.append(100 * (r['mean'].values[0] - a['mean'].values[0]) if len(r) and len(a) else np.nan)
+            if not np.isfinite(ys).any():
+                continue
             ax.plot([4, 8, 16], ys, '-', color=c, lw=2, marker='o', ms=4, label=f'{b:g} GiB')
-            ax.annotate(f'{b:g}', (16, ys[-1]), xytext=(4, 0), textcoords='offset points', fontsize=7, color=INK2, va='center')
         ax.axhline(0, color=INK2, lw=0.8)
-        ax.set_xscale('log', base=2)
         ax.set_xticks([4, 8, 16])
         ax.set_xticklabels(['4', '8', '16'])
         ax.set_xlabel('Re-prediction interval k (tokens)', fontsize=8, color=INK2)
