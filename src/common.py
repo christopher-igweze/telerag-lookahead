@@ -113,7 +113,7 @@ class Encoder:
         import torch
         from transformers import AutoTokenizer, BertModel
         self.torch = torch
-        self.dev = 'mps' if torch.backends.mps.is_available() else 'cpu'
+        self.dev = os.environ.get('ENC_DEVICE') or ('mps' if torch.backends.mps.is_available() else 'cpu')
         self.tok = AutoTokenizer.from_pretrained(name)
         self.model = BertModel.from_pretrained(name).to(self.dev).eval()
 
@@ -121,6 +121,9 @@ class Encoder:
         """padded_mean=True replicates the repo's batch quirk (mean includes padding)."""
         torch = self.torch
         out = []
+        # masked mean makes batch composition irrelevant, so batch similar lengths to cut padding
+        order = np.arange(len(texts)) if padded_mean else np.argsort([len(t) for t in texts], kind='stable')
+        texts = [texts[i] for i in order]
         with torch.inference_mode():
             for i in range(0, len(texts), bs):
                 t = self.tok(texts[i:i + bs], padding=True, truncation=True, return_tensors='pt').to(self.dev)
@@ -131,4 +134,8 @@ class Encoder:
                     m = t['attention_mask'].unsqueeze(-1).to(h.dtype)
                     e = (h * m).sum(1) / m.sum(1)
                 out.append(e.float().cpu().numpy())
-        return np.concatenate(out) if out else np.zeros((0, DIM), np.float32)
+        if not out:
+            return np.zeros((0, DIM), np.float32)
+        E = np.empty((len(texts), DIM), np.float32)
+        E[order] = np.concatenate(out)
+        return E
