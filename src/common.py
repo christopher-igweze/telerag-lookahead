@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA, WORK, RESULTS, LOGS = ROOT / 'data', ROOT / 'work', ROOT / 'results', ROOT / 'logs'
+DATA, RESULTS, LOGS = ROOT / 'data', ROOT / 'results', ROOT / 'logs'
+WORK = Path(os.environ.get('STUDY_WORK', ROOT / 'work'))  # override only for tests
 TELERAG = DATA / 'telerag'
 RAG_OUT = TELERAG / 'rag_data' / 'rag_output'
 IDX = TELERAG / 'wiki_dpr' / 'contriever-msmarco' / 'index' / 'IVF4096,FlatIP'

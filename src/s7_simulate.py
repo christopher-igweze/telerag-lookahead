@@ -279,23 +279,33 @@ def simulate_seed(Q, train, pipe):
     return pd.DataFrame(rows, columns=COLS)
 
 
-def main(pipes=PIPES, datasets=DATASETS, done=True):
+def run_cell(cell):
+    pipe, ds = cell
+    splits = pd.read_parquet(WORK / 'questions' / 'splits.parquet')
+    files = [WORK / STAGE / f'{pipe}_{ds}_indep.parquet'] + [WORK / STAGE / f'{pipe}_{ds}_seed{s}.parquet' for s in (0, 1, 2)]
+    if all(f.exists() for f in files):
+        return
+    Q = load_windows(pipe, ds)
+    if not files[0].exists():
+        save_df(files[0], simulate_indep(Q))
+    for s in (0, 1, 2):
+        if not files[s + 1].exists():
+            train = set(splits.qid[(splits.dataset == ds) & (splits[f'split_{s}'] == 'train')])
+            save_df(files[s + 1], simulate_seed(Q, train, pipe))
+    status(f'Stage 7 sim {pipe} {ds}: {len(Q)} questions, {sum(len(q) for q in Q)} windows')
+
+
+def main(pipes=PIPES, datasets=DATASETS, done=True, workers=4):
     if is_done(STAGE):
         return
-    splits = pd.read_parquet(WORK / 'questions' / 'splits.parquet')
-    for pipe in pipes:
-        for ds in datasets:
-            files = [WORK / STAGE / f'{pipe}_{ds}_indep.parquet'] + [WORK / STAGE / f'{pipe}_{ds}_seed{s}.parquet' for s in (0, 1, 2)]
-            if all(f.exists() for f in files):
-                continue
-            Q = load_windows(pipe, ds)
-            if not files[0].exists():
-                save_df(files[0], simulate_indep(Q))
-            for s in (0, 1, 2):
-                if not files[s + 1].exists():
-                    train = set(splits.qid[(splits.dataset == ds) & (splits[f'split_{s}'] == 'train')])
-                    save_df(files[s + 1], simulate_seed(Q, train, pipe))
-            status(f'Stage 7 sim {pipe} {ds}: {len(Q)} questions, {sum(len(q) for q in Q)} windows')
+    cells = [(p, ds) for p in pipes for ds in datasets]
+    if workers > 1:
+        from multiprocessing import Pool
+        with Pool(workers) as pool:  # about 1.5 GB per worker for HyDE cells
+            pool.map(run_cell, cells, chunksize=1)
+    else:
+        for c in cells:
+            run_cell(c)
     if done:
         mark_done(STAGE)
 
