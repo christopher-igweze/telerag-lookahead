@@ -1,10 +1,10 @@
 # Status
 
-## Now (2026-11-19 16:05)
-- Running: `run_all.sh` (nohup). Stage 5 HyDE generation, NQ 954/1,024 at 5.1 s per generation; HotpotQA and TriviaQA next (about 3 h), then SubQuestion (about 4 to 5 h), Stage 5b, Iter-RetGen round 1, Stages 6 to 9.
+## Now (2026-11-19 17:10)
+- Running: `run_all.sh` (nohup). Stage 5 HyDE generation, NQ done, HotpotQA 576/1,024 at 5.1 s per generation, TriviaQA next (about 2 h), then SubQuestion (about 4 to 5 h), Stage 5b, Iter-RetGen round 1, Stages 6 to 9.
 - Done: Stages 0 to 4, Iter-RetGen a0 for all 3 datasets (3,072 generations).
-- Running in parallel: 64.5 GB vector download, 52.9 GB done. Survived network drops (DNS failures and a receive timeout); curl resumes from the partial file. About 1 h left at the current 3 MB/s.
-- Disk: 20 GiB free, enough for the remaining 11.7 GB; the vector file is deleted after Stage 5b.
+- Vector download done (17:03): 64,559,076,734 bytes, SHA-256 matches Hugging Face (d2ac9dd3...04669b) despite the network drops.
+- Disk: 13 GiB free; the vector file is deleted after Stage 5b.
 - Recovery after any interruption: `nohup ./run_all.sh > logs/run_all.log 2>&1 &`
 
 ## Log
@@ -18,3 +18,4 @@
 - 2026-11-19 13:53 Stage 5 iter0 nq: 1024 lines in iter_nq.jsonl, 0.42 h
 - 2026-11-19 14:17 Stage 5 iter0 hotpotqa: 1024 lines in iter_hotpotqa.jsonl, 0.26 h
 - 2026-11-19 14:39 Stage 5 iter0 triviaqa: 1024 lines in iter_triviaqa.jsonl, 0.37 h
+- 2026-11-19 16:11 Stage 5 hyde nq: 1024 lines in hyde_nq.jsonl, 1.53 h
