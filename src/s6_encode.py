@@ -59,12 +59,12 @@ def ckpt_texts(q, toks):
     return cs, [q + ' ' + ''.join(toks[:c]).strip() for c in cs]
 
 
-def main():
+def main(pipes=('selfrag', 'iter', 'subq', 'hyde'), datasets=DATASETS, done=True):
     if is_done(STAGE):
         return
     enc = Encoder()
-    for pipe in ['selfrag', 'iter', 'subq', 'hyde']:
-        for ds in DATASETS:
+    for pipe in pipes:
+        for ds in datasets:
             its = items(pipe, ds)
             assert pipe == 'selfrag' or len(its) >= 1024, (pipe, ds, len(its))
             for b in range(0, len(its), BATCH):
@@ -84,6 +84,8 @@ def main():
                 n1, n2 = len(pf), len(pf) + len(qo)
                 atomic_write(f, lambda fh: np.savez(fh, meta=json.dumps(meta), pf=E[:n1], qout=E[n1:n2], ck=E[n2:]))
             print(f'encoded {pipe} {ds}: {len(its)} windows', flush=True)
+    if not done:
+        return
     mark_done(STAGE)
     status('Stage 6 encoding done (work/encoded/)')
 

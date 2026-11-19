@@ -265,12 +265,12 @@ def simulate_seed(Q, train, pipe):
     return pd.DataFrame(rows, columns=COLS)
 
 
-def main():
+def main(pipes=PIPES, datasets=DATASETS, done=True):
     if is_done(STAGE):
         return
     splits = pd.read_parquet(WORK / 'questions' / 'splits.parquet')
-    for pipe in PIPES:
-        for ds in DATASETS:
+    for pipe in pipes:
+        for ds in datasets:
             files = [WORK / STAGE / f'{pipe}_{ds}_indep.parquet'] + [WORK / STAGE / f'{pipe}_{ds}_seed{s}.parquet' for s in (0, 1, 2)]
             if all(f.exists() for f in files):
                 continue
@@ -282,7 +282,8 @@ def main():
                     train = set(splits.qid[(splits.dataset == ds) & (splits[f'split_{s}'] == 'train')])
                     save_df(files[s + 1], simulate_seed(Q, train, pipe))
             status(f'Stage 7 sim {pipe} {ds}: {len(Q)} questions, {sum(len(q) for q in Q)} windows')
-    mark_done(STAGE)
+    if done:
+        mark_done(STAGE)
 
 
 if __name__ == '__main__':
