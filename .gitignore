@@ -1,0 +1,7 @@
+ext/
+data/
+work/
+logs/
+.venv/
+__pycache__/
+*.tmp
