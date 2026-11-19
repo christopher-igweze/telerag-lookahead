@@ -20,6 +20,8 @@ run() {  # run <log name> <script> [args]: each stage under caffeinate, appendin
 }
 
 run s0_preflight s0_preflight.py
+[ -d ext/TeleRAG ] || git clone -q --depth 1 https://github.com/uw-syfi/TeleRAG ext/TeleRAG
+run dl_small     dl_small.py
 run s1_questions s1_questions.py
 run s2_index     s2_index.py
 run s3_repro     s3_repro.py
