@@ -21,3 +21,4 @@
 - 2026-11-19 14:39 Stage 5 iter0 triviaqa: 1024 lines in iter_triviaqa.jsonl, 0.37 h
 - 2026-11-19 16:11 Stage 5 hyde nq: 1024 lines in hyde_nq.jsonl, 1.53 h
 - 2026-11-19 17:38 Stage 5 hyde hotpotqa: 1024 lines in hyde_hotpotqa.jsonl, 1.45 h
+- 2026-11-19 18:46 Stage 5 hyde triviaqa: 1024 lines in hyde_triviaqa.jsonl, 1.13 h

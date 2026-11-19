@@ -4,3 +4,4 @@
 - Partial downloads from huggingface_hub 2.x (xet) are written out of order and use a random temp name per run, so they cannot be resumed or reused; use `curl -C -` to a fixed path for multi-GB files. (2026-11-19)
 - When a test harness uses multiprocessing with spawn, guard its top level with `if __name__ == '__main__'` and pass overrides through the environment, not by monkeypatching module globals. (2026-11-19)
 - Don't run MPS encoding while Ollama generates: they share the GPU and generation slowed about 10x. Use the CPU for side tests. (2026-11-19)
+5. Validate a parser on the outputs of the model actually used, not only on the reference logs. The sub-question parser matched TeleRAG (GPT-3.5) at 88.5 percent but mangled Llama formats; caught only by reading the first 35 Llama outputs.
