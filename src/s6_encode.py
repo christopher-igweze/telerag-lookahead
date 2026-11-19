@@ -13,24 +13,55 @@ STAGE = 'encoded'
 BATCH, K = 64, 4
 
 
+def _clean(lines):
+    out = []
+    for l in lines:
+        l = re.sub(r'^[\s\-\*•\d\.\)]+', '', l).strip().rstrip(',').strip().strip('"\'`').strip()
+        if len(l) > 3 and not l.endswith(':') and l.lower() not in ('python', 'assistant'):
+            out.append(l)
+    return out
+
+
 def parse_subq(raw):
-    """Python list first, then quoted strings (an unterminated last one counts), then lines."""
+    """Python list first, then lines of a ``` block, then quoted strings after a '[' (a list cut off
+    at the token cap; an unterminated last one counts), then `backtick` items, then plain lines."""
     s = raw.strip()
     m = re.search(r'\[.*\]', s, re.S)
     if m:
         try:
-            v = ast.literal_eval(m.group(0))
-            v = [str(x).strip() for x in v if str(x).strip()]
+            v = [str(x).strip() for x in ast.literal_eval(m.group(0)) if str(x).strip()]
             if v:
                 return v
         except (ValueError, SyntaxError):
             pass
-    q = re.findall(r'"([^"\n]+)"?', s) or re.findall(r"'([^'\n]{8,})'?", s)
-    q = [x.strip() for x in q if x.strip() not in ('', ',')]
+    f = re.search(r'```[^\n]*\n(.*?)(?:```|$)', s, re.S)
+    body = f.group(1) if f else s
+    if '[' in body:
+        q = [x.strip() for x in re.findall(r'"([^"\n]+)"?', body[body.index('['):]) if x.strip() not in ('', ',')]
+        if q:
+            return q
+    if f:
+        q = _clean(body.splitlines())
+        if q:
+            return q
+    q = []
+    for x in re.findall(r'`([^`\n]{4,})`', s):  # `"a", "b"` holds several quoted items
+        x = x.strip()
+        q += [y.strip() for y in re.findall(r'"([^"\n]+)"', x) if y.strip(' ,')] if x.startswith('"') else [x]
     if q:
         return q
-    lines = [re.sub(r'^[\s\-\*\d\.\)\[\]]+', '', l).strip(' ",[]') for l in s.splitlines()]
-    return [l for l in lines if len(l) > 3] or [s]
+    q = _clean(s.splitlines())
+    return [l for l in q if l.endswith('?')] or q or [s]
+
+
+def _test_parse_subq():  # one case per format seen in TeleRAG (GPT-3.5) and Llama outputs
+    F = '`' * 3
+    assert parse_subq('["a b c?", "d e f?"]') == ['a b c?', 'd e f?']
+    assert parse_subq('["a b c?", "d e') == ['a b c?', 'd e']
+    assert parse_subq(f"assistant\n\nHere is a list:\n\n{F}\nWho is Ann's son?\nWhat is X?\n{F}\n\nThese help.") == ["Who is Ann's son?", 'What is X?']
+    assert parse_subq(f'Here:\n{F}python\n["Who is \\"Ducky\\"?", "Why?x"]\n{F}') == ['Who is "Ducky"?', 'Why?x']
+    assert parse_subq('Here:\n\n`"Who is A?", "Who is B?"`, `What is C?`\n\nNote: "D" is a show.') == ['Who is A?', 'Who is B?', 'What is C?']
+
 
 
 def items(pipe, ds):
@@ -62,6 +93,7 @@ def ckpt_texts(q, toks):
 def main(pipes=('selfrag', 'iter', 'subq', 'hyde'), datasets=DATASETS, done=True):
     if is_done(STAGE):
         return
+    _test_parse_subq()
     enc = Encoder()
     for pipe in pipes:
         for ds in datasets:
