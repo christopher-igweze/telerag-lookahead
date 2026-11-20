@@ -81,12 +81,12 @@ if not pass_out.exists():
     status('Stage 5b exact pass done; deleted list_codes_tab.pt')
 
 z = np.load(pass_out)
-mine = z['ids']  # faiss ids stored in TeleRAG's index
+fid = z['ids']  # faiss ids stored in TeleRAG's index (0-based)
 
 # ---- passage text: stream DPR psgs_w100 once, keep only what we need ----
 texts_f = D / '_texts.json'
 if not texts_f.exists():
-    want = {int(i) for i in mine.ravel()}
+    want = {int(i) + j for i in fid.ravel() for j in (0, 1, 2)}
     for o in theirs:  # also their ids, to learn the id offset and text format
         for d in o['retrieval_result_iter_1']:
             want |= {int(d['id']), int(d['id']) + 1}
@@ -103,7 +103,6 @@ if not texts_f.exists():
             if i in want:
                 got[i] = {'text': r[1], 'title': r[2]}
     save_json(texts_f, {str(k): v for k, v in got.items()})
-    PSGS.unlink()
 texts = {int(k): v for k, v in json.loads(texts_f.read_text()).items()}
 
 # id offset: TeleRAG 'contents' must equal psgs text at id + off
@@ -111,9 +110,22 @@ off_hits = {off: np.mean([texts.get(int(d['id']) + off, {}).get('text') == d['co
                           for o in theirs[:300] for d in o['retrieval_result_iter_1']]) for off in (0, 1)}
 off = max(off_hits, key=off_hits.get)
 assert off_hits[off] > 0.95, off_hits
-# faiss ids in the index use the same numbering as the ids in TeleRAG's logs
+# psgs id = faiss id + k_id: the right k makes each stored score equal the score of that passage's text
+# ("title\ntext") re-encoded. With the wrong k the median gap was 0.27, with the right one 0.0001.
+Q, enc, probe_q = np.load(D / '_queries.npy'), Encoder(), list(range(0, len(fid), len(fid) // 40))[:40]
+gap = {}
+for k in (0, 1):
+    t = [texts.get(int(v) + k + off) for i in probe_q for v in fid[i]]
+    if all(t):
+        E = enc.encode([x['title'] + '\n' + x['text'] for x in t]).reshape(len(probe_q), TOPK, -1)
+        gap[k] = float(np.median(np.abs(np.einsum('qkd,qd->qk', E, Q[probe_q]) - z['scores'][probe_q])))
+k_id = min(gap, key=gap.get)
+assert gap[k_id] < 0.01, f'stored scores must match re-encoded passage text: {gap}'
+mine = fid + k_id  # TeleRAG / psgs numbering
+# TeleRAG's logged docs came from FlashRAG runs with a different query/index embedding (their docs sit in
+# clusters ranked up to ~1,200 for our query), so agreement is reported, not required (DECISIONS 35)
 same_q = [i for i, o in enumerate(theirs) if o['retrieval_query_iter_1'] == queries[i]]
-agree = np.mean([[int(d['id']) for d in theirs[i]['retrieval_result_iter_1']] == [int(v) for v in mine[i]] for i in same_q])
+agree = np.mean([len({int(d['id']) for d in theirs[i]['retrieval_result_iter_1']} & set(map(int, mine[i]))) / TOPK for i in same_q])
 
 out = {ds: {} for ds in DATASETS}
 for i, qid in enumerate(qids):
@@ -121,7 +133,9 @@ for i, qid in enumerate(qids):
                                    'docs': [{'id': str(int(v)), 'contents': texts[int(v) + off]['text']} for v in mine[i]]}
 for ds in DATASETS:
     save_json(D / f'iter1_{ds}.json', out[ds])
-msg = (f'{len(qids)} queries; id offset to psgs = {off} (text match {off_hits[off]:.3f}); '
-       f'{len(same_q)} queries identical to TeleRAG round 1, top-3 ids agree on {agree:.3f} of them')
+if PSGS.exists():
+    PSGS.unlink()  # 4.7 GB, only after every check above passed
+msg = (f'{len(qids)} queries; doc id = faiss id + {k_id} (median score gap {gap[k_id]:.4f}); {len(same_q)} queries '
+       f'identical to TeleRAG round 1, top-3 set overlap with their logged docs {agree:.3f}; psgs id offset {off} (text match {off_hits[off]:.3f})')
 mark_done(STAGE, msg)
 status(f'Stage 5b retrieval done: {msg}')
