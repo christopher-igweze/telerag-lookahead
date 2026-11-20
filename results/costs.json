@@ -1,0 +1,6 @@
+{
+ "scan_bytes_per_s": 71529679071.05713,
+ "rerank_ms": 0.10829091700725257,
+ "encode_partial_ms": 11.757066659629345,
+ "device": "mps"
+}
