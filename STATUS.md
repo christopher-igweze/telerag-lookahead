@@ -28,3 +28,26 @@
 - 2026-11-19 21:34 Stage 5b exact pass done; deleted list_codes_tab.pt
 - 2026-11-19 21:36 Stage 5b retrieval done: 3072 queries; id offset to psgs = 0 (text match 1.000); 1258 queries identical to TeleRAG round 1, top-3 ids agree on 0.001 of them
 - 2026-11-19 21:40 Stage 5b rerun needed: the line above used 0-based faiss ids as passage ids (off by one). Fixed (DECISIONS 35); bad outputs moved to work/_quarantine/, 20 round-1 generations discarded.
+- 2026-11-19 21:56 Stage 5b retrieval done: 3072 queries; doc id = faiss id + 1 (median score gap 0.0001); 1258 queries identical to TeleRAG round 1, top-3 set overlap with their logged docs 0.681; psgs id offset 0 (text match 1.000)
+- 2026-11-19 22:18 Stage 5 iter1 nq: 2048 lines in iter_nq.jsonl, 0.36 h
+- 2026-11-19 22:40 Stage 5 iter1 hotpotqa: 2048 lines in iter_hotpotqa.jsonl, 0.37 h
+- 2026-11-19 23:01 Stage 5 iter1 triviaqa: 2048 lines in iter_triviaqa.jsonl, 0.36 h
+- 2026-11-19 23:39 Stage 6 encoding done (work/encoded/)
+- 2026-11-19 23:41 Stage 7 sim selfrag triviaqa: 1024 questions, 1024 windows
+- 2026-11-19 23:41 Stage 7 sim selfrag nq: 1024 questions, 1024 windows
+- 2026-11-19 23:41 Stage 7 sim selfrag hotpotqa: 1024 questions, 1024 windows
+- 2026-11-19 23:45 Stage 7 sim iter nq: 1024 questions, 2048 windows
+- 2026-11-19 23:47 Stage 7 sim iter triviaqa: 1024 questions, 2048 windows
+- 2026-11-19 23:47 Stage 7 sim iter hotpotqa: 1024 questions, 2048 windows
+- 2026-11-19 23:47 Stage 7 sim subq nq: 1024 questions, 1024 windows
+- 2026-11-19 23:50 Stage 7 sim subq hotpotqa: 1024 questions, 1024 windows
+- 2026-11-19 23:51 Stage 7 sim hyde hotpotqa: 1024 questions, 1024 windows
+- 2026-11-19 23:51 Stage 7 sim hyde nq: 1024 questions, 1024 windows
+- 2026-11-19 23:52 Stage 7 sim subq triviaqa: 1024 questions, 1024 windows
+- 2026-11-19 23:53 Stage 7 sim hyde triviaqa: 1024 questions, 1024 windows
+- 2026-11-19 23:56 Check 1 overlap (ours, Llama) hyde/nq 70.5, hyde/hotpotqa 72.5, hyde/triviaqa 71.5, subq/nq 67.3, subq/hotpotqa 63.5, subq/triviaqa 64.1, iter/nq 83.9, iter/hotpotqa 90.9, iter/triviaqa 87.5, selfrag/nq 100.0, selfrag/hotpotqa 100.0, selfrag/triviaqa 100.0; Table 1 (GPT-3.5): {'hyde': (73.1, 75.3, 73.1), 'subq': (63.2, 62.5, 61.6), 'iter': (83.8, 89.4, 86.1), 'selfrag': (100, 100, 100)}
+- 2026-11-19 23:56 Check 2 A1 monotone in budget: 12/12 cells
+- 2026-11-19 23:56 Check 3 Self-RAG max |gain| vs A1 (points): {'A3': 0.0, 'A6': 0.0}
+- 2026-11-19 23:56 Check 4 oracle violations by fixed-budget predictors: 0; budget-reallocating A7 / Best-with-A7 above an oracle in 8 cells (by at most 0.22 points)
+- 2026-11-19 23:56 Measured CPU scan rate 71.5 GB/s, re-rank 0.108 ms, partial encode 11.8 ms on mps
+- 2026-11-19 23:56 Stage 9 results: results/summary.csv (16560 rows), 4 figures in results/figures/
