@@ -1,12 +1,11 @@
 # Status
 
-## Now (2026-11-19 17:40)
-- Running: `run_all.sh` (nohup). Stage 5 HyDE generation, NQ and HotpotQA done, TriviaQA running (about 1.5 h), then SubQuestion (about 4 to 5 h), Stage 5b, Iter-RetGen round 1, Stages 6 to 9.
-- Done: Stages 0 to 4, Iter-RetGen a0 for all 3 datasets (3,072 generations).
-- Vector download done (17:03): 64,559,076,734 bytes, SHA-256 matches Hugging Face (d2ac9dd3...04669b) despite the network drops.
-- DPR passage text prefetched (17:39): 4,694,541,059 bytes, gzip CRC OK. No stage needs the network from here on.
-- Disk: 13 GiB free; the vector file is deleted after Stage 5b.
-- Recovery after any interruption: `nohup ./run_all.sh > logs/run_all.log 2>&1 &`
+ALL STAGES DONE (2026-11-19 23:56). Total run time 10 h 41 min of wall clock, from Stage 1 at 13:15 to Stage 9 at 23:56, including the 64.5 GB download, about 9.5 h of Llama generation and one Stage 5b rerun (decision 35). A rerun of `run_all.sh` now finishes in 5 seconds.
+
+## Now (2026-11-20 00:00)
+- Results: `results/summary.csv`, `results/figures/` (4 figures), write-up in `REPORT.md`.
+- Checks: overlap close to the paper's Table 1, A1 monotone 12/12, Self-RAG gain 0.0, 0 oracle violations by fixed-budget predictors (decision 36).
+- 12,288 Llama generations, none skipped.
 
 ## Log
 - 2026-11-19 13:15 Stage 1 questions done: 3072 questions (1,024 per dataset), splits for seeds 0/1/2

@@ -1,11 +1,24 @@
 # Smarter Prediction for Lookahead Retrieval
 
-Draft course report. Every number below comes from `results/summary.csv`, `work/repro/`,
+Course report. Every number below comes from `results/summary.csv`, `work/repro/`,
 `work/checks/` or `STATUS.md`; every judgment call is listed in `DECISIONS.md`.
 
 ## Summary
 
-(Filled in after Stage 9.)
+All numbers are test-split means over three train/test splits, at nprobe 256, averaged over NQ,
+HotpotQA and TriviaQA, unless stated otherwise.
+
+- **There is a lot of headroom at small budgets.** At 1.25 GiB the count oracle reaches 53.2% hit rate on
+  HyDE against TeleRAG's 28.5%, with similar gaps on the other pipelines (18 to 25 points).
+- **Size awareness is the biggest single gain at small budgets.** Ranking clusters by learned hit chance
+  per byte (A4) closes 47 to 77% of the gap at 1.25 GiB. It does this by reaching more, smaller clusters,
+  so it raises the cluster hit rate but not the share of bytes covered.
+- **Streaming re-prediction helps where the rewrite is long.** Re-ranking every 4 tokens from the partial
+  rewrite (A3) adds 7 to 13 points on HyDE and 4 to 5 on SubQuestion, but under 1 point on Iter-RetGen,
+  whose answers are 3 to 4 tokens long. It closes 87 to 93% of the HyDE gap at 7 and 10 GiB.
+- **Popularity (A5), learned drift (A6) and per-question budgets (A7) add little or nothing.**
+- **The combination (Best) closes 65 to 80% of the gap at 1.25 GiB** (HyDE 45.9% vs 28.5% for TeleRAG),
+  consistently on every dataset, with 95% intervals of at most 2.5 points.
 
 ## Setup
 
@@ -54,8 +67,77 @@ TeleRAG copies IVF clusters to the GPU, ranking them by q-in and filling a byte 
 
 ## Results
 
-(Filled in after Stage 9: RQ1 oracle headroom, RQ2 streaming re-prediction, RQ3 size-aware,
-popularity and drift predictors, RQ4 per-question budgets and the combination.)
+Hit rate (%) at nprobe 256, mean of 3 datasets x 3 splits (full table: `results/summary.csv`; figures in
+`results/figures/`). Hyperparameters (A3's mixing weight, A5's lambda, Best's options) are chosen on the
+train half of each split at nprobe 256, separately per budget.
+
+| Pipeline | Predictor | 1.25 GiB | 2.5 GiB | 3 GiB | 7 GiB | 10 GiB |
+|---|---|---|---|---|---|---|
+| HyDE | A1 (TeleRAG) | 28.5 | 50.7 | 57.8 | 86.0 | 92.2 |
+| | A3 streaming | 37.8 | 62.5 | 71.2 | 98.1 | 99.4 |
+| | A4 size-aware | 40.0 | 59.7 | 65.3 | 88.1 | 93.5 |
+| | Best | 45.9 | 71.0 | 77.9 | 98.2 | 99.5 |
+| | A2a count oracle | 53.2 | 80.8 | 88.1 | 100.0 | 100.0 |
+| SubQuestion | A1 | 25.7 | 45.4 | 51.9 | 79.3 | 86.3 |
+| | Best | 37.2 | 56.2 | 61.7 | 84.6 | 90.8 |
+| | A2a | 43.3 | 65.2 | 71.5 | 96.1 | 99.4 |
+| Iter-RetGen | A1 | 45.2 | 76.7 | 82.8 | 98.1 | 98.4 |
+| | Best | 61.9 | 85.0 | 89.2 | 98.9 | 99.2 |
+| | A2a | 65.9 | 89.7 | 93.7 | 100.0 | 100.0 |
+| Self-RAG | A1 | 30.9 | 60.8 | 72.3 | 100.0 | 100.0 |
+| | Best | 52.8 | 80.1 | 87.4 | 100.0 | 100.0 |
+| | A2a | 52.8 | 80.1 | 87.4 | 100.0 | 100.0 |
+
+**RQ1: How much headroom is there?** At 1.25 GiB the count oracle (A2a) beats TeleRAG by 24.7 points on
+HyDE, 17.6 on SubQuestion, 20.7 on Iter-RetGen and 21.9 on Self-RAG. At 7 GiB the gap stays large for HyDE
+(14.0) and SubQuestion (16.8) and nearly vanishes for Iter-RetGen (1.9) and Self-RAG (0), whose queries
+barely move. In bytes the picture differs: at 1.25 GiB the byte oracle (A2b) covers only 2 to 4 points
+more of q-out's bytes than TeleRAG (HyDE 30.9% vs 28.5%), because the budget, not the choice, is the
+limit. Byte headroom opens up at 7 GiB (HyDE 100% vs 86.7%, SubQuestion 94.0% vs 80.4%).
+
+**RQ2: Does streaming re-prediction help?** A3 re-ranks clusters from the partial rewrite every k
+tokens; whatever is chosen at a checkpoint is copied during the next interval, so it never uses text it
+has not seen yet. On HyDE it adds 7.2 to 13.4 points (gap closed 38 to 44% at 1.25 to 3 GiB, 87 to 93%
+at 7 to 10 GiB). On SubQuestion it adds 4.3 to 5.2 points (24 to 34%). On Iter-RetGen it adds only 0.4 to
+1.0 points, because Llama's answers are 3 to 4 tokens long, so there is almost no stream to read. On
+Self-RAG it adds exactly 0, as it must. Shorter intervals are better (Figure 3): on HyDE at 1.25 GiB,
+k = 4 adds 9.3 points, k = 8 adds 5.1 and k = 16 adds 3.4. Re-ranking costs 0.11 ms and encoding a
+partial rewrite 11.8 ms on the M4's GPU, well under the roughly 100 ms Llama 3.2 3B took to write 4 tokens
+here (25 ms per token), so k = 4 is affordable.
+
+**RQ3: Do size, popularity or learned drift help?**
+
+- *Size (A4).* A4 ranks clusters by their learned chance of being hit (per rank bucket, from the train
+  half) divided by their size. It closes 47% of the gap on HyDE, 60% on SubQuestion and 77% on Iter-RetGen
+  at 1.25 GiB, falling to 13 to 16% at 7 and 10 GiB. On Self-RAG it matches the oracle exactly: q-out
+  equals q-in, so every top-256 cluster is a sure hit and filling the smallest first is optimal.
+  The catch is that it wins by reaching more small clusters. The share of q-out's bytes that is cached,
+  and so the work left for a CPU fallback, does not improve: Best's byte coverage at 1.25 GiB is 26.7% on
+  HyDE against 28.5% for TeleRAG, and the estimated fallback scan time is unchanged (47 vs 46 ms at the
+  measured 71.5 GB/s).
+- *Popularity (A5).* Adding how often a cluster was a target in training changes hit rate by at most 0.1
+  points; the train half picks lambda = 0 or a small value (0.05 or 0.1).
+- *Drift (A6).* Predicting q-out as q-in plus a learned drift closes 2 to 16% of the gap on HyDE, 2 to 7%
+  on SubQuestion, and nothing on Iter-RetGen.
+
+**RQ4: Do per-question budgets help, and how far does the combination go?**
+
+- *Per-question budgets (A7).* Giving each question a budget proportional to its predicted rewrite
+  length (mean B over the questions) changes hit rate by -3 to +4% of the gap, which is noise. Using the
+  true length (A7, oracle length) is clearly worse: most questions get less than B and the long ones gain
+  little from more.
+- *The combination (Best).* Best uses A3's schedule on the drift prediction with A4's size-aware
+  ranking, with A7 on or off as the train half prefers. At 1.25 GiB it closes 71% of the gap on HyDE, 65%
+  on SubQuestion, 80% on Iter-RetGen and 100% on Self-RAG. Its gain over TeleRAG holds on every dataset
+  (HyDE 17 to 18 points, SubQuestion 10 to 13, Iter-RetGen 15 to 19 at 1.25 GiB), and the 95% intervals
+  over the three splits are at most 2.5 points wide. At 7 and 10 GiB, Best brings HyDE to 98 to 99.5%
+  and cuts its estimated fallback scan from 8.5 ms to 2.7 ms at 7 GiB.
+
+**Robustness to nprobe.** With the same choices (made at nprobe 256), Best still beats TeleRAG at
+nprobe 512 on every pipeline and budget (HyDE 27.7% vs 15.1% at 1.25 GiB). At nprobe 128 it beats TeleRAG
+on HyDE and SubQuestion but not on Iter-RetGen (69.0% vs 76.1% at 1.25 GiB), because A4's hit chances per
+rank bucket were learned against nprobe 256 targets. A deployment should learn A4's table for the nprobe
+it serves.
 
 ## Checks
 
@@ -80,11 +162,45 @@ question gives 48.5%, and the topk 5 and 10 logs give 50.7% and 50.8% (decisions
 reproduces at 94.7% because GPT-3.5's first and second answers are identical for 59% of NQ
 questions; Llama's are not, so our Iter-RetGen condition is new in any case.
 
-(Checks 1 to 4 on the Llama generations are filled in after Stage 8.)
+**Checks on the Llama generations (Stage 8, `work/checks/checks.json`).**
+
+1. *Overlap of the prefetch query's and q-out's top-256 clusters* (Table 1's measure), ours vs the paper
+   (NQ / HotpotQA / TriviaQA): HyDE 70.5 / 72.5 / 71.5 vs 73.1 / 75.3 / 73.1; SubQuestion 67.3 / 63.5 /
+   64.1 vs 63.2 / 62.5 / 61.6; Iter-RetGen round 1 83.9 / 90.9 / 87.5 vs 83.8 / 89.4 / 86.1; Self-RAG
+   100 vs 100. Llama's rewrites drift about as far from the question as GPT-3.5's did.
+2. *TeleRAG's hit rate never rises as the budget falls*: true in 12 of 12 pipeline and dataset cells.
+3. *Self-RAG control*: A3 and A6 change hit rate by exactly 0.0 points, since q-out equals q-in.
+4. *The oracles bound every predictor with a fixed per-question budget*: 0 cells where one beats an
+   oracle by more than 0.1 point, over all budgets, nprobe values and splits. A7, and Best when it turns
+   A7 on, move budget between questions (mean B), so a per-question oracle is not their bound; they
+   pass the byte oracle in 8 Iter-RetGen cells at nprobe 512, by at most 0.22 points (decision 36).
+
+**Other checks during the run.** The 64.5 GB vector file matched Hugging Face's SHA-256 despite network
+drops. Round-1 retrieval for Iter-RetGen is verified by re-encoding every retrieved passage: its score
+matches the stored search score to a median of 0.0001 (decision 35). The sub-question parser reproduces
+TeleRAG's own parses of its GPT-3.5 outputs in 2,719 of 3,072 cases and handles every Llama format found
+in a full audit (decision 34).
 
 ## Limitations
 
-(Filled in after Stage 9.)
+- **Simulation, not a GPU run.** Hit rates come from which clusters are cached when q-out is ready; no
+  transfer or search was timed. The fallback times are estimates from missed bytes and a measured CPU
+  scan rate (71.5 GB/s on the M4).
+- **Hit rate counts clusters, not bytes.** The size-aware gains (A4 and Best at small budgets) come from
+  caching more small clusters; they do not reduce the bytes left to search elsewhere. Which metric
+  matters depends on whether search time is driven by cluster count or by bytes scanned.
+- **A different LLM.** Llama 3.2 3B (4-bit) stands in for GPT-3.5. Its rewrites differ: HyDE passages hit
+  the 256-token cap on 46% of NQ questions, SubQuestion produces a median of 4 to 6 sub-questions (GPT-3.5:
+  1 to 5) and about 0.5% Python code instead of questions, and Iter-RetGen answers are 3 to 4 tokens long.
+  Streaming gains in particular depend on how long the rewrite is.
+- **Iter-RetGen is not a reproduction of the paper's.** Its Table 3 entry does not reproduce from
+  TeleRAG's logs (50.6% vs 45.1%), and our round-1 documents overlap the documents in TeleRAG's logs on
+  only 68% of identical queries, because the runs behind those logs used a different query or index
+  embedding. Ours come from an exact search over TeleRAG's own index.
+- **Tuning is tied to nprobe 256.** All choices were made at nprobe 256; A4 and Best do not transfer to
+  nprobe 128 for Iter-RetGen.
+- **Three splits.** Intervals use a t quantile with 2 degrees of freedom; they are narrow here (at most
+  2.5 points for Best), but three splits of one question sample cannot capture variation across samples.
 
 ## How to reproduce
 
