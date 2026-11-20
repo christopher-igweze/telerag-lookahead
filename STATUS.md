@@ -1,6 +1,6 @@
-# Status
+ALL STAGES DONE (2026-11-19 23:56). Total run time 10 h 41 min of wall clock, from Stage 1 at 13:15 to Stage 9 at 23:56, including the 64.5 GB download, about 9 h of Llama generation and one Stage 5b rerun (decision 35). A rerun of `run_all.sh` now finishes in 5 seconds.
 
-ALL STAGES DONE (2026-11-19 23:56). Total run time 10 h 41 min of wall clock, from Stage 1 at 13:15 to Stage 9 at 23:56, including the 64.5 GB download, about 9.5 h of Llama generation and one Stage 5b rerun (decision 35). A rerun of `run_all.sh` now finishes in 5 seconds.
+# Status
 
 ## Now (2026-11-20 00:00)
 - Results: `results/summary.csv`, `results/figures/` (4 figures), write-up in `REPORT.md`.
