@@ -50,4 +50,4 @@
 - 2026-11-19 23:56 Check 3 Self-RAG max |gain| vs A1 (points): {'A3': 0.0, 'A6': 0.0}
 - 2026-11-19 23:56 Check 4 oracle violations by fixed-budget predictors: 0; budget-reallocating A7 / Best-with-A7 above an oracle in 8 cells (by at most 0.22 points)
 - 2026-11-19 23:56 Measured CPU scan rate 71.5 GB/s, re-rank 0.108 ms, partial encode 11.8 ms on mps
-- 2026-11-19 23:56 Stage 9 results: results/summary.csv (16560 rows), 4 figures in results/figures/
+- 2026-11-19 23:57 Stage 9 results: results/summary.csv (16560 rows), 4 figures in results/figures/

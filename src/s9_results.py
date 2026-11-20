@@ -102,7 +102,7 @@ def fig_gap(s):
         for i in range(M.shape[0]):
             for j in range(M.shape[1]):
                 if np.isfinite(M[i, j]):
-                    ax.text(j, i, f'{M[i, j]:.0f}', ha='center', va='center', fontsize=7.5, color=INK)
+                    ax.text(j, i, f'{M[i, j]:.0f}' if abs(M[i, j]) >= 0.5 else '0', ha='center', va='center', fontsize=7.5, color=INK)
         ax.set_xticks(range(len(budgets)))
         ax.set_xticklabels(['1.25', '2.5', '3', '7', '10'], fontsize=8, color=INK2)
         ax.set_yticks(range(len(preds)))
