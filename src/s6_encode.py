@@ -22,6 +22,20 @@ def _clean(lines):
     return out
 
 
+WH = r'(?:who|whom|whose|what|when|where|which|why|how|is|are|was|were|did|does|do|can|has|have)\b'
+
+
+def _split(items):
+    """Split 'q1, what q2, who q3' (several questions on one line) at a comma before a question word."""
+    out = []
+    for x in items:
+        for y in re.split(r',\s*(?=["\'`]?\s*' + WH + ')', x, flags=re.I):
+            y = y.strip().strip('[]"\'` ,').strip()
+            if len(y) > 3:
+                out.append(y)
+    return out
+
+
 def parse_subq(raw):
     """Python list first, then lines of a ``` block, then quoted strings after a '[' (a list cut off
     at the token cap; an unterminated last one counts), then `backtick` items, then plain lines."""
@@ -36,31 +50,35 @@ def parse_subq(raw):
             pass
     f = re.search(r'```[^\n]*\n(.*?)(?:```|$)', s, re.S)
     body = f.group(1) if f else s
-    if '[' in body:
-        q = [x.strip() for x in re.findall(r'"([^"\n]+)"?', body[body.index('['):]) if x.strip() not in ('', ',')]
+    b = re.search(r'\[\s*"', body)
+    if b:
+        q = [x.strip() for x in re.findall(r'"([^"\n]+)"?', body[b.start():]) if x.strip() not in ('', ',')]
         if q:
             return q
     if f:
-        q = _clean(body.splitlines())
+        q = _split(_clean(body.splitlines()))
         if q:
             return q
     q = []
     for x in re.findall(r'`([^`\n]{4,})`', s):  # `"a", "b"` holds several quoted items
         x = x.strip()
         q += [y.strip() for y in re.findall(r'"([^"\n]+)"', x) if y.strip(' ,')] if x.startswith('"') else [x]
+    q = _split(q)
     if q:
         return q
-    q = _clean(s.splitlines())
+    q = _split(_clean(s.splitlines()))
     return [l for l in q if l.endswith('?')] or q or [s]
 
 
 def _test_parse_subq():  # one case per format seen in TeleRAG (GPT-3.5) and Llama outputs
     F = '`' * 3
     assert parse_subq('["a b c?", "d e f?"]') == ['a b c?', 'd e f?']
-    assert parse_subq('["a b c?", "d e') == ['a b c?', 'd e']
+    assert parse_subq('["a b c?", "d e f') == ['a b c?', 'd e f']
     assert parse_subq(f"assistant\n\nHere is a list:\n\n{F}\nWho is Ann's son?\nWhat is X?\n{F}\n\nThese help.") == ["Who is Ann's son?", 'What is X?']
     assert parse_subq(f'Here:\n{F}python\n["Who is \\"Ducky\\"?", "Why?x"]\n{F}') == ['Who is "Ducky"?', 'Why?x']
     assert parse_subq('Here:\n\n`"Who is A?", "Who is B?"`, `What is C?`\n\nNote: "D" is a show.') == ['Who is A?', 'Who is B?', 'What is C?']
+    assert parse_subq(f'Here:\n{F}\nhow many in s3, what is the date of s3, who is in it\n{F}') == ['how many in s3', 'what is the date of s3', 'who is in it']
+    assert parse_subq('Here:\n\n`[who won A, when is A, what is the song, and when was it out?`') == ['who won A', 'when is A', 'what is the song, and when was it out?']
 
 
 
