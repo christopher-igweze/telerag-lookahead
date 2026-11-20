@@ -5,3 +5,4 @@
 - When a test harness uses multiprocessing with spawn, guard its top level with `if __name__ == '__main__'` and pass overrides through the environment, not by monkeypatching module globals. (2026-11-19)
 - Don't run MPS encoding while Ollama generates: they share the GPU and generation slowed about 10x. Use the CPU for side tests. (2026-11-19)
 - Validate a parser on the outputs of the model actually used, not only on the reference logs. The sub-question parser matched TeleRAG (GPT-3.5) at 88.5 percent but mangled Llama formats; caught only by reading the first 35 Llama outputs. (2026-11-19)
+- An id mapping needs a content check, not only a format check. Stage 5b mapped rows to faiss ids correctly, but faiss ids are 0-based and passage ids 1-based; only re-encoding the retrieved text and comparing its score with the stored score proves the mapping. Also never delete a source file before the checks that use it have passed. (2026-11-19)

@@ -24,3 +24,7 @@
 - 2026-11-19 18:46 Stage 5 hyde triviaqa: 1024 lines in hyde_triviaqa.jsonl, 1.13 h
 - 2026-11-19 19:46 Stage 5 subq nq: 1024 lines in subq_nq.jsonl, 1.00 h
 - 2026-11-19 20:37 Stage 5 subq hotpotqa: 1024 lines in subq_hotpotqa.jsonl, 0.85 h
+- 2026-11-19 21:29 Stage 5 subq triviaqa: 1024 lines in subq_triviaqa.jsonl, 0.87 h
+- 2026-11-19 21:34 Stage 5b exact pass done; deleted list_codes_tab.pt
+- 2026-11-19 21:36 Stage 5b retrieval done: 3072 queries; id offset to psgs = 0 (text match 1.000); 1258 queries identical to TeleRAG round 1, top-3 ids agree on 0.001 of them
+- 2026-11-19 21:40 Stage 5b rerun needed: the line above used 0-based faiss ids as passage ids (off by one). Fixed (DECISIONS 35); bad outputs moved to work/_quarantine/, 20 round-1 generations discarded.
