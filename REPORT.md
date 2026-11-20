@@ -11,14 +11,14 @@ HotpotQA and TriviaQA, unless stated otherwise.
 - **There is a lot of headroom at small budgets.** At 1.25 GiB the count oracle reaches 53.2% hit rate on
   HyDE against TeleRAG's 28.5%, with similar gaps on the other pipelines (18 to 25 points).
 - **Size awareness is the biggest single gain at small budgets.** Ranking clusters by learned hit chance
-  per byte (A4) closes 47 to 77% of the gap at 1.25 GiB. It does this by reaching more, smaller clusters,
+  per byte (A4) closes 47 to 77% of the gap at 1.25 GiB on the three generation pipelines (100% on Self-RAG). It does this by reaching more, smaller clusters,
   so it raises the cluster hit rate but not the share of bytes covered.
 - **Streaming re-prediction helps where the rewrite is long.** Re-ranking every 4 tokens from the partial
   rewrite (A3) adds 7 to 13 points on HyDE and 4 to 5 on SubQuestion, but under 1 point on Iter-RetGen,
   whose answers are 3 to 4 tokens long. It closes 87 to 93% of the HyDE gap at 7 and 10 GiB.
 - **Popularity (A5), learned drift (A6) and per-question budgets (A7) add little or nothing.**
-- **The combination (Best) closes 65 to 80% of the gap at 1.25 GiB** (HyDE 45.9% vs 28.5% for TeleRAG),
-  consistently on every dataset, with 95% intervals of at most 2.5 points.
+- **The combination (Best) closes 65 to 80% of the gap at 1.25 GiB** on the three generation pipelines (100% on Self-RAG) (HyDE 45.9% vs 28.5% for TeleRAG),
+  consistently on every dataset, with 95% intervals of at most plus or minus 2.5 points.
 
 ## Setup
 
@@ -103,7 +103,9 @@ at 7 to 10 GiB). On SubQuestion it adds 4.3 to 5.2 points (24 to 34%). On Iter-R
 Self-RAG it adds exactly 0, as it must. Shorter intervals are better (Figure 3): on HyDE at 1.25 GiB,
 k = 4 adds 9.3 points, k = 8 adds 5.1 and k = 16 adds 3.4. Re-ranking costs 0.11 ms and encoding a
 partial rewrite 11.8 ms on the M4's GPU, well under the roughly 100 ms Llama 3.2 3B took to write 4 tokens
-here (25 ms per token), so k = 4 is affordable.
+here (25 ms per token), so k = 4 is affordable. The encoding cost was measured with the GPU otherwise idle;
+running it on the same GPU as the LLM slowed generation sharply during development, so a deployment
+should encode on a separate device or the CPU (about 35 ms here).
 
 **RQ3: Do size, popularity or learned drift help?**
 
@@ -130,13 +132,14 @@ here (25 ms per token), so k = 4 is affordable.
   ranking, with A7 on or off as the train half prefers. At 1.25 GiB it closes 71% of the gap on HyDE, 65%
   on SubQuestion, 80% on Iter-RetGen and 100% on Self-RAG. Its gain over TeleRAG holds on every dataset
   (HyDE 17 to 18 points, SubQuestion 10 to 13, Iter-RetGen 15 to 19 at 1.25 GiB), and the 95% intervals
-  over the three splits are at most 2.5 points wide. At 7 and 10 GiB, Best brings HyDE to 98 to 99.5%
+  over the three splits are at most plus or minus 2.5 points. At 7 and 10 GiB, Best brings HyDE to 98 to 99.5%
   and cuts its estimated fallback scan from 8.5 ms to 2.7 ms at 7 GiB.
 
 **Robustness to nprobe.** With the same choices (made at nprobe 256), Best still beats TeleRAG at
 nprobe 512 on every pipeline and budget (HyDE 27.7% vs 15.1% at 1.25 GiB). At nprobe 128 it beats TeleRAG
 on HyDE and SubQuestion but not on Iter-RetGen (69.0% vs 76.1% at 1.25 GiB), because A4's hit chances per
-rank bucket were learned against nprobe 256 targets. A deployment should learn A4's table for the nprobe
+rank bucket were learned against nprobe 256 targets. At nprobe 128, plain A3 without A4 beats Best on
+HyDE (65.4% vs 58.4%) and SubQuestion (50.3% vs 48.9%). A deployment should learn A4's table for the nprobe
 it serves.
 
 ## Checks
@@ -200,7 +203,7 @@ in a full audit (decision 34).
 - **Tuning is tied to nprobe 256.** All choices were made at nprobe 256; A4 and Best do not transfer to
   nprobe 128 for Iter-RetGen.
 - **Three splits.** Intervals use a t quantile with 2 degrees of freedom; they are narrow here (at most
-  2.5 points for Best), but three splits of one question sample cannot capture variation across samples.
+  plus or minus 2.5 points for Best), but three splits of one question sample cannot capture variation across samples.
 
 ## How to reproduce
 
