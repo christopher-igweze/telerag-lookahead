@@ -75,20 +75,32 @@ def main():
     # 3: A3 and A6 gain on Self-RAG
     sr = m[m.pipeline == 'selfrag'].pivot_table(index=['dataset', 'budget_gb'], columns='predictor', values='hit')
     res['selfrag_gain_pts'] = {k: round(100 * float((sr[k] - sr['A1']).abs().max()), 2) for k in ('A3', 'A6')}
-    # 4: oracles bound every predictor on their metric (cell means, all nprobe)
-    viol = []
+    # 4: oracles bound every predictor on their metric (cell means, all nprobe). The oracles get exactly B per
+    # question; A7 (and Best with A7 on) moves budget between questions with mean B, so it is reported apart
+    viol, realloc, excess = [], [], 0.0
+    d['realloc'] = d.predictor.isin(['A7', 'A7_oracle_len']) | d.config.str.endswith('a7on')
     for key, g in d.groupby(['pipeline', 'dataset', 'budget_gb', 'nprobe', 'seed']):
+        rl = dict(zip(g.predictor, g.realloc))
         g = g.set_index('predictor')
         for orc, met in (('A2a', 'hit'), ('A2b', 'byte_cov')):
             worse = g[met][g[met] > g.loc[orc, met] + 1e-3].drop([orc], errors='ignore')  # > 0.1 point
-            viol += [f'{key} {orc} < {p} on {met} ({g.loc[orc, met]:.4f} vs {v:.4f})' for p, v in worse.items() if p not in ('A2a', 'A2b')]
-    res['oracle_violations'] = viol
+            for p, v in worse.items():
+                if p not in ('A2a', 'A2b'):
+                    msg = f'{key} {orc} < {p} on {met} ({g.loc[orc, met]:.4f} vs {v:.4f})'
+                    if rl[p]:
+                        realloc.append(msg)
+                        excess = max(excess, v - g.loc[orc, met])
+                    else:
+                        viol.append(msg)
+    res['oracle_violations'], res['oracle_exceeded_by_realloc'] = viol, realloc
     save_json(WORK / STAGE / 'checks.json', res)
     ov = ', '.join(f'{k} {v}' for k, v in res['overlap'].items())
     status(f'Check 1 overlap (ours, Llama) {ov}; Table 1 (GPT-3.5): {TABLE1}')
     status(f"Check 2 A1 monotone in budget: {sum(res['a1_monotone'].values())}/{len(res['a1_monotone'])} cells")
     status(f"Check 3 Self-RAG max |gain| vs A1 (points): {res['selfrag_gain_pts']}")
-    status(f"Check 4 oracle violations: {len(viol)}" + (f' e.g. {viol[:3]}' if viol else ''))
+    status(f"Check 4 oracle violations by fixed-budget predictors: {len(viol)}" + (f' e.g. {viol[:3]}' if viol else '')
+           + f"; budget-reallocating A7 / Best-with-A7 above an oracle in {len(realloc)} cells"
+           + (f' (by at most {100 * excess:.2f} points)' if realloc else ''))
     status(f"Measured CPU scan rate {res['costs']['scan_bytes_per_s'] / 1e9:.1f} GB/s, re-rank {res['costs']['rerank_ms']:.3f} ms, "
            f"partial encode {res['costs']['encode_partial_ms']:.1f} ms on {res['costs']['device']}")
     mark_done(STAGE)
