@@ -139,7 +139,8 @@ pres.addSection({ title: "Introduction" });
     { text: "Smarter Prediction for", options: { breakLine: true } },
     { text: "Lookahead Retrieval", options: { color: RUST } },
   ], { placeholder: "title" });
-  text(s, "A simulation study of TeleRAG's lookahead prefetching (arXiv 2502.20969)", { x: M, y: 3.5, w: CW, h: 0.5, fontSize: 24 });
+  text(s, "A simulation study of TeleRAG's lookahead prefetching", { x: M, y: 3.5, w: CW, h: 0.5, fontSize: 24 });
+  text(s, "Paper studied: TeleRAG, arXiv 2502.20969", { x: M, y: 4.05, w: CW, h: 0.3, fontFace: MONO, fontSize: 14, color: STONE });
   text(s, PRESENTERS.join("   |   "), { x: M, y: 4.6, w: CW, h: 0.45, fontSize: 22, bold: true });
   text(s, `Course final project (research project)   |   Instructor: ${INSTRUCTOR}`, { x: M, y: 5.25, w: CW, h: 0.4, fontFace: MONO, fontSize: 16, color: STONE });
   text(s, `${GROUP}   |   ${DATE}`, { x: M, y: 5.7, w: CW, h: 0.4, fontFace: MONO, fontSize: 16, color: STONE });
@@ -245,20 +246,20 @@ speaker = 2;
     "to be hit and divides by cluster size, so small likely clusters go first. A5 adds popularity, A6 learns how queries " +
     "drift from the question, A7 gives longer rewrites a bigger budget. Best combines A3, A6 and A4, and uses A7 if training prefers it. " +
     "Anything learned is fit on the train half and scored on the test half.");
-  const H = { bold: true, fontSize: 16, color: STONE, fontFace: MONO };
+  const H = { bold: true, fontSize: 20, color: STONE, fontFace: MONO };
   const P = (t, o = {}) => cell(t, { fontFace: MONO, bold: true, ...o });
   const data = [
     [cell("Predictor", H), cell("Ranks clusters by", H)],
     [P("A1  TeleRAG"), cell("q-in's nearest clusters, nearest first (the baseline)")],
-    [P("A2a, A2b  oracles"), cell("the finished q-out: best cluster count / best byte coverage (upper bounds)")],
+    [P("A2a, A2b  oracles"), cell("the finished q-out: best cluster count / byte coverage (upper bounds)")],
     [P("A3  streaming"), cell("re-ranking every 4 tokens from the partial rewrite")],
     [P("A4  size-aware"), cell("learned hit chance per byte, so small likely clusters go first")],
     [P("A5  popularity"), cell("A1 plus how often a cluster was a target in training")],
     [P("A6  drift"), cell("a predicted q-out: q-in plus a learned drift (ridge regression)")],
-    [P("A7  per-question"), cell("A1, with each budget scaled by predicted rewrite length (mean kept at B)")],
+    [P("A7  per-question"), cell("A1, budget scaled by predicted rewrite length (mean kept at B)")],
     [P("Best", { color: RUST }), cell("A3's schedule on A6's drift, ranked as A4; A7 if training prefers it", { color: RUST })],
   ];
-  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [3.4, CW - 3.4], rowH: 0.5, fontFace: SANS, fontSize: 18, color: INK,
+  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [3.4, CW - 3.4], rowH: 0.5, fontFace: SANS, fontSize: 20, color: INK,
     valign: "middle", margin: [0, 0.12, 0, 0.12], border: { type: "solid", pt: 0.5, color: STONE } });
   text(s, "A4 to A7 and Best are fit on the train half of each split and scored on the test half.",
     { x: M, y: 6.3, w: CW, h: 0.35, fontFace: MONO, fontSize: 14, color: STONE });
@@ -272,11 +273,11 @@ speaker = 2;
     "The one miss is Iter-RetGen in Table 3: 50.6 against 45.1. The paper gives no formula for multi-round hit rate; the repo's rule " +
     "gives 50.6, and the same log reproduces its Table 1 row, so the data is right. " +
     "We also checked our Llama rewrites: they drift about as far from the question as GPT-3.5's did, HyDE overlap 70.5 to 72.5 against 73.1 to 75.3.");
-  const H = { bold: true, fontSize: 16, color: STONE, fontFace: MONO };
+  const H = { bold: true, fontSize: 20, color: STONE, fontFace: MONO };
   const N = (t, o = {}) => cell(t, { fontFace: MONO, align: "right", ...o });
   const miss = { color: RUST, bold: true };
   const data = [
-    [cell("Check (TeleRAG's logs, repo conventions)", H), cell("Ours", { ...H, align: "right" }), cell("Paper", { ...H, align: "right" })],
+    [cell("Check", H), cell("Ours", { ...H, align: "right" }), cell("Paper", { ...H, align: "right" })],
     [cell("Table 3 (NQ): HyDE @ 7 GB"), N("87.3"), N("87.3")],
     [cell("Table 3: SubQuestion @ 7 GB"), N("76.4"), N("76.4")],
     [cell("Table 3: Self-RAG @ 1.25 GB"), N("31.0"), N("31.0")],
@@ -285,11 +286,11 @@ speaker = 2;
     [cell("Table 1 overlap: SubQuestion"), N("63.2 / 62.5 / 61.7"), N("63.2 / 62.5 / 61.6")],
     [cell("Table 1 overlap: Iter-RetGen round 1"), N("83.8 / 89.4 / 86.3"), N("83.8 / 89.4 / 86.1")],
   ];
-  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [5.5, 3.3, 3.3], rowH: 0.5, fontFace: SANS, fontSize: 18, color: INK,
+  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [5.1, 3.5, 3.5], rowH: 0.5, fontFace: SANS, fontSize: 20, color: INK,
     valign: "middle", margin: [0, 0.12, 0, 0.12], border: { type: "solid", pt: 0.5, color: STONE } });
-  text(s, "Overlap columns: NQ / HotpotQA / TriviaQA. All values in %.", { x: M, y: 5.65, w: CW, h: 0.3, fontFace: MONO, fontSize: 14, color: STONE });
-  text(s, "6 of 7 match within 0.2 points. Llama's rewrites drift about as far as GPT-3.5's (HyDE overlap 70.5 to 72.5 vs 73.1 to 75.3).",
-    { x: M, y: 6.05, w: CW, h: 0.7, fontSize: 20 });
+  text(s, "From TeleRAG's own logs, repo conventions. Overlap columns: NQ / HotpotQA / TriviaQA. All values in %.", { x: M, y: 5.65, w: CW, h: 0.3, fontFace: MONO, fontSize: 14, color: STONE });
+  text(s, "6 of 7 match within 0.2 points. Llama's rewrites drift about as far as GPT-3.5's.",
+    { x: M, y: 6.1, w: CW, h: 0.45, fontSize: 20 });
 }
 
 // 7. Main result
