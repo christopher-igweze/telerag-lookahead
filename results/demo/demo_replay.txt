@@ -1,0 +1,31 @@
+TeleRAG lookahead prefetch, replay of a saved Llama 3.2 3B rewrite
+Question  nq/test_3090 (NQ, HyDE, test half of split seed 0)
+  "published a treatise on perspective della pitture (or on painting) in 1435"
+Budget    1.25 GiB of the 60.1 GiB index. A cluster hits if it is in the final
+          query's top 256 clusters. TeleRAG ranks by q-in (pre-rewrite query), fixed at
+          token 0; Best (Best_a0.25_a7off) re-ranks every 4 tokens as the rewrite streams.
+Status: clusters and GiB prefetched, hit rate vs the final query, +N = new picks
+    [  0/162 tok] TeleRAG   76 clusters 1.25 GiB hit  29% | Best   12 clusters 0.03 GiB hit   2% +0
+  In 1435, the renowned artist and polymath Leon Battista Alberti published a treatise on
+  perspective, titled "De Pictura" or "On Painting". This groundbreaking work marked a significant
+  milestone in the development of artistic theory and the evolution of perspective in art. In "De
+  Pictura", Alberti presented a comprehensive system for creating realistic and harmonious
+    [ 76/162 tok] TeleRAG   76 clusters 1.25 GiB hit  29% | Best   89 clusters 0.62 GiB hit  29% +3
+  compositions, which revolutionized the way artists approached their craft. The treatise outlined
+  the principles of linear perspective, including the use of vanishing points, atmospheric
+  perspective, and the creation of depth and distance on a two-dimensional surface. Alberti's
+  innovative ideas and techniques had a profound impact on the development of Western art,
+    [140/162 tok] TeleRAG   76 clusters 1.25 GiB hit  29% | Best  141 clusters 1.11 GiB hit  43% +3
+  influencing artists such as Leonardo da Vinci and Michelangelo, and shaping the course of
+  artistic history for centuries to come.
+    [162/162 tok] TeleRAG   76 clusters 1.25 GiB hit  29% | Best  155 clusters 1.25 GiB hit  46% +1
+
+Predictor         Clusters  GiB used  Hit rate
+TeleRAG (A1)            76      1.25     28.5%
+A4 size-aware          138      1.25     41.0%
+A3 streaming           113      1.25     37.9%
+Best                   155      1.25     46.1%
+Oracle (A2a)           137      1.25     53.5%
+Best closes 70% of the gap to the oracle on this question.
+Study-wide, 3 datasets x 3 splits (HyDE, 1.25 GiB): Best closes 71% of the gap
+  (hit rate: TeleRAG 28.5%, Best 45.9%, oracle 53.2%).
