@@ -302,7 +302,8 @@ def run(pipe, ds, qid, B, speed, live_mode, quiet=False):
         return res, cfgs
     setup = live_setup() if live_mode else None
     print(col(1, f'TeleRAG lookahead prefetch, {"LIVE Llama 3.2 3B rewrite" if setup else "replay of a saved Llama 3.2 3B rewrite"}'))
-    print(f'Question  {qid} ({DS[ds]}, {NAMES[pipe]}, test half of split seed {SPLIT})')
+    sp = pd.read_parquet(WORK / 'questions' / 'splits.parquet').set_index('qid')[f'split_{SPLIT}'][qid]
+    print(f'Question  {qid} ({DS[ds]}, {NAMES[pipe]}, {sp} half of split seed {SPLIT})')
     words, line = clean(q).split(), '  "'
     for x in words:
         if len(line) + len(x) > WIDTH:
