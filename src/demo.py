@@ -235,6 +235,8 @@ def live_setup():
     os.environ.setdefault('HF_HUB_OFFLINE', '1')
     os.environ.setdefault('ENC_DEVICE', 'cpu')  # Contriever on the LLM's GPU slows generation (REPORT.md)
     try:
+        import transformers
+        transformers.utils.logging.disable_progress_bar()  # no "Loading weights" bar on the projector
         from common import Encoder
         enc = Encoder()
     except Exception as e:
