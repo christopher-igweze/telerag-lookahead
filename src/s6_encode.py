@@ -82,6 +82,18 @@ def _test_parse_subq():  # one case per format seen in TeleRAG (GPT-3.5) and Lla
 
 
 
+def prefetch_text(pipe, q, rnd=0, a0=''):
+    """Iter-RetGen retrieval round r+1 uses q + answer of round r, so it prefetches from the previous query."""
+    return q if pipe != 'iter' or rnd == 0 else q + ' ' + a0
+
+
+def qout_texts(pipe, q, raw):
+    text = raw.strip()
+    if pipe == 'hyde':
+        return [text or q]
+    return parse_subq(raw) if pipe == 'subq' else [q + ' ' + text]
+
+
 def items(pipe, ds):
     """One item per scored retrieval window: (key, prefetch text, q-out texts, question, tokens)."""
     qs = {json.loads(l)['qid']: json.loads(l)['question'] for l in open(WORK / 'questions' / f'{ds}.jsonl')}
@@ -91,14 +103,9 @@ def items(pipe, ds):
     a0 = {r['qid']: r['output_text'].strip() for r in rows if pipe == 'iter' and r['round'] == 0}
     out = []
     for r in rows:
-        q, text = qs[r['qid']], r['output_text'].strip()
-        if pipe == 'hyde':
-            pf, qout = q, [text or q]
-        elif pipe == 'subq':
-            pf, qout = q, parse_subq(r['output_text'])
-        else:  # retrieval round r+1 uses q + answer of round r; prefetch from the previous retrieval query
-            pf, qout = (q if r['round'] == 0 else q + ' ' + a0[r['qid']]), [q + ' ' + text]
-        out.append((f"{r['qid']}|{r['round']}", pf, qout, q, r['tokens']))
+        q = qs[r['qid']]
+        pf = prefetch_text(pipe, q, r['round'], a0.get(r['qid'], ''))
+        out.append((f"{r['qid']}|{r['round']}", pf, qout_texts(pipe, q, r['output_text']), q, r['tokens']))
     return out
 
 
