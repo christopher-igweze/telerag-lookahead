@@ -358,12 +358,15 @@ speaker = 3;
 pres.addSection({ title: "Demo" });
 {
   const s = slide("Slab", "Demo", "One question, streamed", 0,
-    "About 90 seconds, run live in a terminal. Not counted in the slide time. " +
+    "About 90 seconds, run live in a terminal. Not counted in the slide time.\n\n" +
+    "Run: .venv/bin/python src/demo.py (plain replay, needs no network). " +
+    "If Ollama is already running and warmed, add --live for a fresh rewrite; the numbers come out identical because generation is deterministic. " +
+    "Make the terminal at least 100 columns wide at projector font size, and run the command directly, not through a pipe.\n\n" +
     "Say: this replays one saved Llama rewrite token by token. Watch the rewrite appear, and watch Best's prefetch picks change " +
     "as tokens arrive. At the end, the table shows each predictor's hit rate on this question against the oracle at 1.25 GiB. " +
-    "If the terminal fails, show the backup screenshot or video in the frame on the right and talk through it.");
+    "If the terminal fails, go to the next slide, which shows the same final table, and talk through it.");
   text(s, "LIVE DEMO", { x: M, y: 0.5, w: 4, h: 0.35, fontFace: MONO, fontSize: 14, color: RUST_BRIGHT, charSpacing: 2 });
-  const lw = 6.1;
+  const lw = 8.0;
   frame(s, M, 2.3, lw, 0.9, PAPER);
   text(s, "python src/demo.py", { x: M + 0.25, y: 2.3, w: lw - 0.5, h: 0.9, fontFace: MONO, fontSize: 30, color: PAPER, valign: "middle" });
   text(s, "What to watch", { x: M, y: 3.6, w: lw, h: 0.4, fontSize: 20, bold: true, color: PAPER });
@@ -372,9 +375,6 @@ pres.addSection({ title: "Demo" });
     { text: "Best's prefetch picks change as tokens arrive.", options: { bullet: true, breakLine: true } },
     { text: "Final table: each predictor vs the oracle at 1.25 GiB.", options: { bullet: true } },
   ], { x: M, y: 4.1, w: lw, h: 2.2, fontSize: 20, color: PAPER, paraSpaceAfter: 10 });
-  const fx = 7.3, fw = W - M - fx;
-  frame(s, fx, 2.3, fw, 4.2, STONE_WARM, "dash");
-  text(s, "Backup: place a screenshot or video of the demo here", { x: fx, y: 4.1, w: fw, h: 0.6, fontFace: MONO, fontSize: 14, color: STONE_WARM, align: "center", valign: "middle" });
 }
 
 // 10. Backup: demo replay excerpt, only once the demo has written one
