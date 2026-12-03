@@ -202,7 +202,7 @@ def status_line(t, T, a1, best, prev, wh):
         h = f' hit {100 * wh[cached].sum():3.0f}%' if wh is not None else ''
         return col(code, f'{name} {cached.sum():4d} clusters {used / GB:4.2f} GiB{h}')
     new = int((best[0] & ~prev[0]).sum())
-    return f'[{t:3d}/{T:3d} tok] ' + part('TeleRAG', 34, a1) + ' | ' + part('Best', 33, best) + f' +{new:<2d}'
+    return f'[{t:3d}/{T:3d} tok] ' + part('TeleRAG', 34, a1) + ' | ' + part('Best', 33, best) + f' +{new}'
 
 
 # ---------------- replay and live ----------------
