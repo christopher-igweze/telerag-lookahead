@@ -25,5 +25,5 @@
 - [ ] Backup screen recording of the demo for the deck
 
 # Paper (Fri 2026-12-11, IEEE double-column PDF + GitHub link)
-- [ ] IEEE LaTeX from REPORT.md
+- [x] IEEE LaTeX from REPORT.md: paper/main.pdf, 6 pages, Table I checked against summary.csv (90 cells)
 - [x] GitHub remote: github.com/christopher-igweze/telerag-lookahead, public
