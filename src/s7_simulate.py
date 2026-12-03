@@ -110,7 +110,20 @@ def zs(x):
 
 
 # ---------------- data ----------------
-def load_windows(pipe, ds):
+def window(qid, rnd, T, pf, qo, ck, cs, qwords):
+    """One scored retrieval window from its embeddings (prefetch query, q-out rows, checkpoints)."""
+    w = {'qid': qid, 'round': rnd, 'T': T, 'pf': pf, 'qout_mean': qo.mean(0),
+         's_pf': pf @ C.T, 's_ck': ck @ C.T if len(ck) else np.zeros((0, len(C))), 'cs': cs,
+         'qwords': qwords, 'tg': {}}
+    s_qo = qo @ C.T
+    for npb in NPROBES:
+        wh, wb = target_weights(s_qo, NB, npb)
+        w['tg'][npb] = (wh, wb, wh > 0)
+    return w
+
+
+def load_windows(pipe, ds, qids=None):
+    """Windows grouped per question, rounds in order; qids limits loading to those questions."""
     qs = {}
     for l in open(WORK / 'questions' / f'{ds}.jsonl'):
         r = json.loads(l)
@@ -120,16 +133,11 @@ def load_windows(pipe, ds):
         z = np.load(f)
         for m, pf in zip(json.loads(str(z['meta'])), z['pf']):
             qid, rnd = m['key'].rsplit('|', 1)
+            if qids is not None and qid not in qids:
+                continue
             qo = z['qout'][m['qout'][0]:m['qout'][1]]
             ck = z['ck'][m['ck'][0]:m['ck'][1]]
-            w = {'qid': qid, 'round': int(rnd), 'T': m['n_tokens'], 'pf': pf, 'qout_mean': qo.mean(0),
-                 's_pf': pf @ C.T, 's_ck': ck @ C.T if len(ck) else np.zeros((0, len(C))), 'cs': m['ckpts'],
-                 'qwords': len(qs[qid].split()), 'tg': {}}
-            s_qo = qo @ C.T
-            for npb in NPROBES:
-                wh, wb = target_weights(s_qo, NB, npb)
-                w['tg'][npb] = (wh, wb, wh > 0)
-            wins.append(w)
+            wins.append(window(qid, int(rnd), m['n_tokens'], pf, qo, ck, m['ckpts'], len(qs[qid].split())))
     by_q = {}
     for w in wins:
         by_q.setdefault(w['qid'], []).append(w)
@@ -167,24 +175,29 @@ def run_policy(qwins, steps_fn, rows, name, scale=None):
             rows.append((qwins[0]['qid'], name, B, n, acc[n][0] / len(qwins), acc[n][1] / len(qwins), acc[n][2]))
 
 
-def run_oracles(qwins, rows):
+def oracle_run(qwins, B, n, idx, look):
+    """One oracle pass over a question's windows: (hit, byte_cov, missed_bytes, cached, used)."""
+    cached, used, h, by, miss = np.zeros(len(C), bool), 0, 0.0, 0.0, 0
+    for i, w in enumerate(qwins):
+        wh, wb, um = w['tg'][n]
+        vals = sum(x['tg'][n][idx] for x in qwins[i:]) if look else w['tg'][n][idx]
+        used = oracle(vals, cached, used, budget_bytes(B))
+        h, by, miss = h + wh[cached].sum(), by + wb[cached].sum(), miss + int(NB[um & ~cached].sum())
+    return h / len(qwins), by / len(qwins), miss, cached, used
+
+
+def best_oracle(qwins, B, n, idx):
     """Per-round oracle; for multi-round questions also a lookahead variant (a round values a cluster by
-    its weight in this and every later round, since cached clusters persist). Keep the better per question."""
+    its weight in this and every later round, since cached clusters persist). Keep the better (first on ties)."""
+    runs = [oracle_run(qwins, B, n, idx, look) for look in ((False, True) if len(qwins) > 1 else (False,))]
+    return max(runs, key=lambda r: r[idx])
+
+
+def run_oracles(qwins, rows):
     for B in BUDGETS:
         for n in NPROBES:
             for name, idx in (('A2a', 0), ('A2b', 1)):
-                best = None
-                for look in ((False, True) if len(qwins) > 1 else (False,)):
-                    cached, used, h, by, miss = np.zeros(len(C), bool), 0, 0.0, 0.0, 0
-                    for i, w in enumerate(qwins):
-                        wh, wb, um = w['tg'][n]
-                        vals = sum(x['tg'][n][idx] for x in qwins[i:]) if look else w['tg'][n][idx]
-                        used = oracle(vals, cached, used, budget_bytes(B))
-                        h, by, miss = h + wh[cached].sum(), by + wb[cached].sum(), miss + int(NB[um & ~cached].sum())
-                    r = (qwins[0]['qid'], name, B, n, h / len(qwins), by / len(qwins), miss)
-                    if best is None or r[4 + idx] > best[4 + idx]:
-                        best = r
-                rows.append(best)
+                rows.append((qwins[0]['qid'], name, B, n) + best_oracle(qwins, B, n, idx)[:3])
 
 
 COLS = ['qid', 'config', 'budget_gb', 'nprobe', 'hit', 'byte_cov', 'missed_bytes']
@@ -213,6 +226,11 @@ def simulate_indep(Q):
     return pd.DataFrame(rows, columns=COLS)
 
 
+def drift_scores(pf, ridge):
+    """A6: cluster scores of q-in plus the predicted drift."""
+    return (pf + ridge.predict(pf[None])[0]) @ C.T
+
+
 def fit(Q, train):
     """Seed-dependent models from the train half."""
     tw = [w for qw in Q if qw[0]['qid'] in train for w in qw]
@@ -228,7 +246,7 @@ def fit(Q, train):
             tab = np.zeros(A1_DEPTH // 8)
             ws = [w for w in tw if w['round'] == r]
             for w in ws:
-                s = w['s_pf'] if key == 's_pf' else (w['pf'] + ridge.predict(w['pf'][None])[0]) @ C.T
+                s = w['s_pf'] if key == 's_pf' else drift_scores(w['pf'], ridge)
                 o = top(s)[0]
                 tab += w['tg'][256][0][o].reshape(-1, 8).mean(1)
             m[name][r] = tab / len(ws) + 1e-12
@@ -242,11 +260,12 @@ def fit(Q, train):
     return m
 
 
-def simulate_seed(Q, train, pipe):
+def prepare_seed(Q, train):
+    """Fit the seed's models, set every window's s_drift, and the A7 scale factors (predicted, oracle)."""
     m = fit(Q, train)
     for qw in Q:
         for w in qw:
-            w['s_drift'] = (w['pf'] + m['ridge'].predict(w['pf'][None])[0]) @ C.T
+            w['s_drift'] = drift_scores(w['pf'], m['ridge'])
     # A7 scale factors: normalized within the scored set (train or test) so its mean budget is B
     scale_pred, scale_orc = {}, {}
     for part in (True, False):
@@ -256,6 +275,11 @@ def simulate_seed(Q, train, pipe):
         for w, pi, ti in zip(ws, p / p.mean(), t / max(t.mean(), 1e-9)):
             scale_pred[w['qid'], w['round']] = pi
             scale_orc[w['qid'], w['round']] = ti
+    return m, scale_pred, scale_orc
+
+
+def simulate_seed(Q, train, pipe):
+    m, scale_pred, scale_orc = prepare_seed(Q, train)
     one = np.array([1.0])
     rows = []
     for qwins in Q:
