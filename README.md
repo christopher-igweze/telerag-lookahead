@@ -25,6 +25,25 @@ TeleRAG's small published files (centroids, cluster sizes, pipeline logs) into `
 (`.tmp` then rename), skips what already exists, and marks itself with `work/<stage>/_DONE`;
 generation appends one fsync'd JSON line per output. Once everything is done, a rerun finishes in seconds.
 
+## Demo
+
+`src/demo.py` replays one saved Llama rewrite token by token while TeleRAG (A1) and Best prefetch clusters,
+then prints A1, A4, A3, Best and the oracle for that question next to the study-wide number. Replay needs
+only `work/` and `results/` (no network, no model) and takes about 30 s at the default speed.
+
+```bash
+.venv/bin/python src/demo.py                      # default: representative HyDE question, 1.25 GiB
+.venv/bin/python src/demo.py --random             # a random seed-0 test question
+.venv/bin/python src/demo.py --pipeline subq --dataset hotpotqa --qid hotpotqa/dev_4878 --budget 2.5
+.venv/bin/python src/demo.py --speed 0.3          # 1 = Llama's logged speed (default 0.15)
+.venv/bin/python src/demo.py --live               # fresh Ollama rewrite, Contriever on the CPU
+.venv/bin/python src/demo.py --selfcheck          # replay hit rates must equal work/sim
+```
+
+The first run per pipeline and dataset fits the seed-0 models (about 10 s) and caches them in `work/demo/`.
+`--live` needs `ollama serve` running with `llama3.2:3b-instruct-q4_K_M`; otherwise it says so and replays.
+`results/demo/demo_replay.txt` is a saved transcript of the default run.
+
 ## Stages (`src/`)
 
 | Stage | Script | Output |
