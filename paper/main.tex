@@ -1,0 +1,254 @@
+\documentclass[conference]{IEEEtran}
+% Build: tectonic main.tex (see README.md). No cite package on purpose: it joins [1], [2], [3] with an en dash.
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../results/figures/}}
+% IEEEtran puts an em dash after "Abstract" and "Index Terms"; use a colon instead (house rule: no long dashes).
+\makeatletter
+\def\abstract{\normalfont\@IEEEabskeysecsize\bfseries\textit{\abstractname}:\ \relax\@IEEEgobbleleadPARNLSP}
+\def\IEEEkeywords{\normalfont\@IEEEabskeysecsize\bfseries\textit{\IEEEkeywordsname}:\ \relax\@IEEEgobbleleadPARNLSP}
+\makeatother
+
+\newcommand{\qin}{q_{\mathrm{in}}}
+\newcommand{\qout}{q_{\mathrm{out}}}
+
+\begin{document}
+
+\title{Smarter Prediction for Lookahead Retrieval:\\ A Simulation Study of Prefetching in {TeleRAG}}
+
+\author{\IEEEauthorblockN{Victor Obichukwuka Anayo, Ifeanyi Igweze and Benjamin Ufedo Adegbe}
+\IEEEauthorblockA{COSC 5606 Database Management Systems (Group 13)\\
+Algoma University, Brampton, Ontario, Canada\\
+iigweze@algomau.ca}}
+
+\maketitle
+
+\begin{abstract}
+TeleRAG's lookahead retrieval hides the cost of copying IVF clusters from CPU to GPU memory by prefetching clusters while a large language model rewrites the question into a retrieval query. It ranks clusters by the original question and fills a fixed byte budget nearest first. We ask how much of the gap to an oracle better prediction can close. Using TeleRAG's published IVF4096 index metadata, Contriever embeddings, its 3,072 benchmark questions and 12,288 streamed Llama 3.2 3B generations, we simulate cluster hit rates for the HyDE, SubQuestion, Iter-RetGen and Self-RAG pipelines at budgets from 1.25 to 10 GiB. The simulator exactly reproduces three of the four checkable TeleRAG hit rates. At 1.25 GiB a count oracle exceeds TeleRAG by 17.6 to 24.7 points. Ranking clusters by learned hit chance per byte closes 47 to 77 percent of this gap on the three generation pipelines, and re-ranking every 4 tokens from the partial rewrite adds 7.2 to 13.4 points on HyDE. A combined predictor closes 65 to 80 percent of the gap at 1.25 GiB (HyDE: 45.9 versus 28.5 percent). Popularity priors, learned drift and per-question budgets add little. The size-aware gains raise the share of clusters hit, not of bytes covered, and no GPU search was timed.
+\end{abstract}
+
+\begin{IEEEkeywords}
+retrieval-augmented generation, approximate nearest neighbor search, inverted file index, prefetching, query rewriting, simulation
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Retrieval-augmented generation (RAG) conditions a large language model (LLM) on passages retrieved from an external datastore \cite{lewis2020rag}. Modern RAG pipelines often let the LLM rewrite the question before searching: HyDE writes a hypothetical answer passage \cite{gao2023hyde}, SubQuestion splits the question into sub-questions \cite{liu2022llamaindex}, and Iter-RetGen retrieves again with each new answer \cite{shao2023iterretgen}. When the datastore is a dense index of tens of gigabytes, it rarely fits in GPU memory next to the LLM, and searching it on the CPU or copying it on demand adds latency.
+
+TeleRAG \cite{lin2025telerag} addresses this with \emph{lookahead retrieval}. It uses an inverted file (IVF) index, and while the LLM generates the rewritten query, it copies the IVF clusters that the original question is closest to into GPU memory. When the rewritten query is ready, the search touches the clusters it needs; those already on the GPU are searched there and the rest fall back to the CPU. The quality of this scheme depends on how well the original question predicts the clusters of the rewritten query. TeleRAG's own measurements show that the top clusters of the two queries overlap by only 61.6 to 89.4 percent across pipelines and datasets \cite{lin2025telerag}, so a fixed budget filled from the question alone leaves many needed clusters behind.
+
+TeleRAG's prediction rule is deliberately simple: rank clusters by the question, then fill the budget nearest first. It ignores cluster sizes, the text the LLM has already streamed, which clusters are popular, and how the rewrite typically moves away from the question. This paper asks: \emph{at small GPU budgets, how close can smarter predictors bring lookahead prefetching to the best achievable cluster hit rate?}
+
+We answer the question by simulation rather than by GPU measurement. The contributions are:
+\begin{itemize}
+\item A prefetch simulator built on TeleRAG's published index metadata, encoder and questions. It exactly reproduces three of the four TeleRAG hit rates that can be checked from its logs, and its query overlap figures to within 0.2 points.
+\item Two oracles, one maximizing the number of target clusters cached and one maximizing the target bytes cached, which bound what any predictor can reach at a given budget.
+\item An evaluation of six predictor families (streaming re-prediction, size-aware ranking, popularity, learned drift, per-question budgets and their combination) on four pipelines, three datasets and five budgets, with hyperparameters chosen on held-out training splits.
+\item Evidence that size awareness and streaming close most of the gap at small budgets, together with a caveat: the size-aware gains come from caching more small clusters and do not raise byte coverage.
+\end{itemize}
+
+\section{Background and Related Work}
+
+\subsection{Retrieval-augmented generation and query rewriting}
+RAG retrieves passages with a dense retriever such as DPR \cite{karpukhin2020dpr} or Contriever \cite{izacard2022contriever} and passes them to the generator \cite{lewis2020rag}. Several pipelines insert an LLM step between the question and the search. HyDE \cite{gao2023hyde} generates a hypothetical document and searches with its embedding. The SubQuestion query engine of LlamaIndex \cite{liu2022llamaindex} decomposes a question into sub-questions and searches for each. Iter-RetGen \cite{shao2023iterretgen} alternates retrieval and generation, searching in each round with the question plus the previous answer. Self-RAG \cite{asai2024selfrag} decides when to retrieve; in TeleRAG's setup it searches with the question itself, so the retrieval query equals the question. FlashRAG \cite{jin2025flashrag} provides implementations and prompts for these pipelines, and TeleRAG's published logs were produced with its templates.
+
+\subsection{IVF search}
+An IVF index partitions the vectors into clusters around trained centroids \cite{sivic2003videogoogle,jegou2011pq}. A query is compared with the centroids, and only the \texttt{nprobe} closest clusters are scanned. FAISS \cite{johnson2019faiss,douze2024faiss} provides CPU and GPU implementations. With a flat (uncompressed) IVF index, the bytes scanned for a query are the sizes of its probed clusters, and cluster sizes vary widely.
+
+\subsection{Lookahead retrieval in TeleRAG}
+TeleRAG \cite{lin2025telerag} overlaps the CPU to GPU copy of IVF clusters with LLM generation. During the generation window it ranks clusters by the inner product of the question embedding with the centroids, walks its top 1,024 clusters nearest first, copies each one that still fits the budget and skips those that do not. A prefetched cluster is useful if it is among the \texttt{nprobe} clusters of the final query. TeleRAG reports this as the cluster hit rate and evaluates budgets matched to GPU configurations, using GPT-3.5 and Self-RAG generation logs. We keep its rule as the baseline and change only the prediction.
+
+\section{Method}
+
+\subsection{Problem formulation}
+The index has $N = 4096$ clusters with centroids $\mu_c$ and sizes $b_c$ in bytes ($b_c$ is the number of rows times $768 \times 4$). Let $e(\cdot)$ be the query encoder and $s_c(q) = \langle e(q), \mu_c\rangle$ the cluster score. For a retrieval round, $\qin$ is the text available before generation (the question, or the previous retrieval query in Iter-RetGen) and $\qout$ is the retrieval query the LLM produces. The target set $\mathcal{T}(\qout)$ is the set of the top 256 clusters of $\qout$ by $s_c$ (\texttt{nprobe} = 256). A predictor chooses a cached set $S$ during generation subject to the per-round budget
+\begin{equation}
+\textstyle\sum_{c \in S_r \setminus S_{r-1}} b_c \le B, \qquad \sum_{c \in S} b_c \le 10~\text{GiB},
+\end{equation}
+where $S_r$ is the cached set after round $r$ and the second constraint is TeleRAG's cumulative cap per question. Its cluster hit rate is
+\begin{equation}
+h(S) = \frac{1}{n}\sum_{i=1}^{n} \frac{|S \cap \mathcal{T}(\qout^{(i)})|}{256},
+\end{equation}
+where $n > 1$ only for SubQuestion, whose $n$ sub-questions are scored separately and averaged, as TeleRAG's code does. We also report byte coverage, the share of the target bytes $\sum_{c \in \mathcal{T}} b_c$ that is cached, averaged the same way, since the bytes that are not cached are what a CPU fallback must scan.
+
+\subsection{Oracles}
+The count oracle A2a maximizes $\sum_{c \in S} w_c$ under the budget, where $w_c$ is the hit weight of cluster $c$ (its contribution to $h$); the byte oracle A2b uses byte weights instead. Both are 0/1 knapsack problems. We solve each with the better of a dynamic program in 256 KiB units (sizes rounded up, followed by a greedy repair of the leftover space) and a value-per-byte greedy, so the result always fits the budget. For Iter-RetGen we take the better of a per-round oracle and a lookahead oracle that values a cluster by its weight in the current and all later rounds. The oracles bound every predictor with a fixed per-question budget. The gap closed by predictor $P$ is $(h_P - h_{\mathrm{A1}})/(h_{\mathrm{A2a}} - h_{\mathrm{A1}})$, left undefined when the denominator is under 1 point.
+
+\subsection{Predictors}
+All predictors walk at most 1,024 candidate clusters and fill with TeleRAG's skip-and-continue rule; they differ in the ranking and in when they spend the budget.
+
+\textbf{A1 (TeleRAG).} Rank by $s_c(\qin)$ and fill the whole budget at the start of the window.
+
+\textbf{A3 (streaming re-prediction).} Let $T$ be the number of generated tokens and $p_d$ the partial rewrite after $d$ tokens. Decisions are taken at $d_j = jk < T$ for $j = 0, \dots, m$. At $d_j$ the predictor ranks by
+\begin{equation}
+a\, s_c(\qin) + (1-a)\, s_c(p_{d_j})
+\end{equation}
+(by $s_c(\qin)$ alone at $d_0 = 0$) and tops up to a cumulative allowance of $B\, d_{j+1}/T$, with $d_{m+1} = T$. What is chosen at $d_j$ is copied during the next interval, so the finished $\qout$ never chooses bytes, and with no generated tokens A3 equals A1. We use $k \in \{4, 8, 16\}$ and $a \in \{0.25, 0.5, 0.75\}$.
+
+\textbf{A4 (size-aware).} From the training half, learn $\pi(g)$, the mean hit weight of the clusters at rank bucket $g = \lfloor r/8 \rfloor$ of $\qin$'s ranking (one table per Iter-RetGen round). Re-rank the top 1,024 clusters by $\pi(\lfloor r_c/8\rfloor)/b_c$, the learned hit chance per byte.
+
+\textbf{A5 (popularity).} Rank by $z(s_c(\qin)) + \lambda\, z(\log(1 + n_c))$, where $n_c$ counts the training windows in which $c$ was a target and $z$ standardizes, with $\lambda \in \{0, 0.05, 0.1, 0.2, 0.5, 1\}$.
+
+\textbf{A6 (learned drift).} Fit a ridge regression $W$ from $e(\qin)$ to the drift $e(\qout) - e(\qin)$ (regularization chosen by cross-validation over $\{0.1, \dots, 1000\}$) and rank by $s_c$ of $\hat{e} = e(\qin) + W e(\qin)$. Regressing the drift rather than $e(\qout)$ makes shrinkage fall back to A1.
+
+\textbf{A7 (per-question budgets).} Predict the rewrite length $\hat{T}_i$ with a linear model on the question's word count and the round, and give question $i$ the budget $B\, \hat{T}_i / \overline{\hat{T}}$, so the mean budget stays $B$. A variant uses the true length $T_i$.
+
+\textbf{Best.} A3's schedule applied to A6's drift prediction with an A4 table learned for that ranking, with $a$ and A7 (on or off) chosen on the training half.
+
+Learned parameters are fitted per pipeline, dataset and split on the training half. Hyperparameters ($a$, $\lambda$, Best's options) are chosen by training hit rate at \texttt{nprobe} 256, separately per budget, and all results are on the test half.
+
+\section{Experimental Setup}
+
+\textbf{Index and encoder.} We use TeleRAG's own IVF4096 flat inner-product index over the 21,015,324 Wikipedia passages of DPR \cite{karpukhin2020dpr}, with the exact centroids and cluster sizes TeleRAG publishes. The index holds 64,559,075,328 bytes (60.1 GiB), and cluster sizes range from 0.03 to 171.7 MiB (median 12.1 MiB). Queries are encoded with \texttt{facebook/contriever-msmarco} \cite{izacard2022contriever}, taking the mean of the last hidden state and the raw inner product with the centroids, as in TeleRAG's hit-rate script. One GiB is $2^{30}$ bytes.
+
+\textbf{Questions.} We use the exact 1,024 questions per dataset in TeleRAG's logs from Natural Questions (test) \cite{kwiatkowski2019nq}, HotpotQA (dev) \cite{yang2018hotpotqa} and TriviaQA (test) \cite{joshi2017triviaqa}. Each question has a fixed 50/50 train/test assignment for each of three split seeds, stratified by dataset.
+
+\textbf{Generations.} Rewrites come from Llama 3.2 3B Instruct, a model of the Llama 3 family \cite{grattafiori2024llama3}, served by Ollama with 4-bit quantization (\texttt{q4\_K\_M}), temperature 0, seed 0 and at most 256 new tokens, streamed and logged token by token (12,288 generations). The FlashRAG prompts in TeleRAG's logs are reused verbatim. For HyDE, $\qout$ is the generated passage. For SubQuestion, $\qout$ is each parsed sub-question. For Iter-RetGen, retrieval rounds 1 and 2 are scored with $\qout$ equal to the question plus the previous answer, and the cached set persists across rounds. Round-0 documents come from TeleRAG's logs, and round-1 documents from an exact top-3 search (\texttt{nprobe} 256) over TeleRAG's raw vectors. Self-RAG is a control with $\qout = \qin$. Partial rewrites are encoded every 4 tokens.
+
+\textbf{Budgets and metrics.} Budgets are 1.25, 2.5, 3, 7 and 10 GiB with the 10 GiB cumulative cap; 7, 2.5 and 1.25 GiB are TeleRAG's NQ budgets for HyDE, Iter-RetGen and Self-RAG in its RTX 4090 setting. \texttt{nprobe} 256 is the main setting, and 128 and 512 are robustness checks. Results are test-half means over three datasets and three splits, with 95 percent intervals from a $t$ quantile with 2 degrees of freedom over the splits.
+
+\textbf{Deviations from TeleRAG.} (1) Nothing is run on a GPU: hit rates are computed from which clusters are cached when $\qout$ is ready, and fallback times are estimates from missed bytes and a measured CPU scan rate of 71.5 GB/s on an Apple M4. (2) Llama 3.2 3B replaces GPT-3.5 as the rewriter, and our generations allow 256 tokens where TeleRAG's GPT-3.5 logs stop near 64. (3) A3 is causal, as described above. (4) Iter-RetGen scores rounds 1 and 2 only, since round 0 has no generation window.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig1_hit_vs_budget.png}
+\caption{Cluster hit rate against prefetch budget at \texttt{nprobe} 256 for TeleRAG's rule (A1), the combined predictor (Best) and the two oracles. Test-half means over three datasets and three splits; shaded bands are 95 percent intervals.}
+\label{fig:hit}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig2_gap_closed.png}
+\caption{Share of the gap between A1 and the count oracle closed by each predictor, in percent, at \texttt{nprobe} 256. Cells are blank where the oracle is within 1 point of A1.}
+\label{fig:gap}
+\end{figure*}
+
+\section{Results}
+
+\begin{table}[t]
+\centering
+\caption{Cluster hit rate (\%) at \texttt{nprobe} 256, test-half mean over 3 datasets $\times$ 3 splits}
+\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Pipeline & Predictor & 1.25 & 2.5 & 3 & 7 & 10 GiB \\
+\midrule
+HyDE & A1 (TeleRAG) & 28.5 & 50.7 & 57.8 & 86.0 & 92.2 \\
+ & A3 streaming & 37.8 & 62.5 & 71.2 & 98.1 & 99.4 \\
+ & A4 size-aware & 40.0 & 59.7 & 65.3 & 88.1 & 93.5 \\
+ & Best & 45.9 & 71.0 & 77.9 & 98.2 & 99.5 \\
+ & A2a oracle & 53.2 & 80.8 & 88.1 & 100.0 & 100.0 \\
+\midrule
+SubQuestion & A1 (TeleRAG) & 25.7 & 45.4 & 51.9 & 79.3 & 86.3 \\
+ & A3 streaming & 30.9 & 50.1 & 56.6 & 84.1 & 90.6 \\
+ & A4 size-aware & 36.3 & 54.4 & 59.6 & 82.0 & 88.3 \\
+ & Best & 37.2 & 56.2 & 61.7 & 84.6 & 90.8 \\
+ & A2a oracle & 43.3 & 65.2 & 71.5 & 96.1 & 99.4 \\
+\midrule
+Iter-RetGen & A1 (TeleRAG) & 45.2 & 76.7 & 82.8 & 98.1 & 98.4 \\
+ & A3 streaming & 45.6 & 77.5 & 83.8 & 98.7 & 99.0 \\
+ & A4 size-aware & 61.2 & 83.8 & 87.9 & 98.3 & 98.7 \\
+ & Best & 61.9 & 85.0 & 89.2 & 98.9 & 99.2 \\
+ & A2a oracle & 65.9 & 89.7 & 93.7 & 100.0 & 100.0 \\
+\midrule
+Self-RAG & A1 (TeleRAG) & 30.9 & 60.8 & 72.3 & 100.0 & 100.0 \\
+ & Best & 52.8 & 80.1 & 87.4 & 100.0 & 100.0 \\
+ & A2a oracle & 52.8 & 80.1 & 87.4 & 100.0 & 100.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Reproduction of TeleRAG}
+Before the study we recomputed TeleRAG's figures from its own GPT-3.5 and Self-RAG logs with its conventions (Table~\ref{tab:repro}). The query overlap of Table 1 of TeleRAG (arXiv v4) reproduces to within 0.2 points on all nine cells, and three of the four Table 3 hit rates we can compute reproduce exactly. Iter-RetGen gives 50.6 percent against the published 45.1. The same log reproduces its overlap row, so the data matches the paper, but the paper gives no formula for multi-round hit rate; the repository's rule (mean over rounds 0, 1 and 2, with round 0 scoring 0) gives 50.6, and none of the variants we tried (clearing the cache between rounds: 38.8; always prefetching from the question: 48.5) gives 45.1. The matching cells confirm that the encoder, centroids, cluster sizes and A1 walk are right.
+
+\begin{table}[t]
+\centering
+\caption{Reproduction from TeleRAG's logs against arXiv v4}
+\label{tab:repro}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcc}
+\toprule
+Check & Ours & Paper \\
+\midrule
+\multicolumn{3}{l}{Table 3 hit rate (\%), NQ, RTX 4090 budgets} \\
+HyDE @ 7 GB & 87.3 & 87.3 \\
+SubQuestion @ 7 GB & 76.4 & 76.4 \\
+Self-RAG @ 1.25 GB & 31.0 & 31.0 \\
+Iter-RetGen @ 2.5 GB & 50.6 & 45.1 \\
+\midrule
+\multicolumn{3}{l}{Table 1 overlap (\%), NQ / HotpotQA / TriviaQA} \\
+HyDE & 73.1 / 75.3 / 73.3 & 73.1 / 75.3 / 73.1 \\
+SubQuestion & 63.2 / 62.5 / 61.7 & 63.2 / 62.5 / 61.6 \\
+Iter-RetGen round 1 & 83.8 / 89.4 / 86.3 & 83.8 / 89.4 / 86.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the Llama generations, the overlap between the prefetch query's and $\qout$'s top 256 clusters is close to the paper's GPT-3.5 values: HyDE 70.5 / 72.5 / 71.5 (paper 73.1 / 75.3 / 73.1), SubQuestion 67.3 / 63.5 / 64.1 (63.2 / 62.5 / 61.6) and Iter-RetGen round 1 83.9 / 90.9 / 87.5 (83.8 / 89.4 / 86.1). Llama's rewrites therefore move about as far from the question as GPT-3.5's did. Three further checks pass: A1's hit rate never rises as the budget falls (12 of 12 pipeline and dataset cells); A3 and A6 change Self-RAG's hit rate by exactly 0.0 points; and no fixed-budget predictor beats an oracle by more than 0.1 point in any cell.
+
+\subsection{Headroom}
+Table~\ref{tab:main} and Fig.~\ref{fig:hit} show the main results. At 1.25 GiB the count oracle beats TeleRAG by 24.7 points on HyDE, 17.6 on SubQuestion, 20.7 on Iter-RetGen and 21.9 on Self-RAG. At 7 GiB the gap stays large for HyDE (14.0) and SubQuestion (16.8) and nearly vanishes for Iter-RetGen (1.9) and Self-RAG (0), whose queries move little. Self-RAG has headroom at small budgets even though $\qout = \qin$: A1 fills the budget in score order regardless of size, while the oracle fills it with the smallest targets.
+
+\subsection{Size awareness}
+A4 closes 47 percent of the gap on HyDE, 60 percent on SubQuestion and 77 percent on Iter-RetGen at 1.25 GiB, falling to 13 to 16 percent at 7 and 10 GiB (Fig.~\ref{fig:gap}). On Self-RAG it matches the oracle exactly: every top-256 cluster is a sure hit, so filling the smallest first is optimal. It is the largest single gain at small budgets.
+
+\subsection{Streaming re-prediction}
+A3 helps where the rewrite is long. On HyDE it adds 7.2 to 13.4 points across budgets, closing 38 to 44 percent of the gap at 1.25 to 3 GiB and 87 to 92 percent at 7 and 10 GiB. On SubQuestion it adds 4.3 to 5.2 points. On Iter-RetGen it adds only 0.4 to 1.0 points, because Llama's answers are 3 to 4 tokens long and there is almost no stream to read, and on Self-RAG it adds exactly 0. Shorter intervals are better (Fig.~\ref{fig:k}): on HyDE at 1.25 GiB, $k = 4$ adds 9.3 points, $k = 8$ adds 5.1 and $k = 16$ adds 3.4. Re-ranking costs 0.11 ms and encoding a partial rewrite 11.8 ms on the M4's GPU, below the roughly 100 ms the LLM took to write 4 tokens here (25 ms per token). This encoding time was measured with the GPU otherwise idle; on the CPU it is about 35 ms.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig3_streaming_k.png}
+\caption{Hit-rate gain of streaming re-prediction (A3) over A1 against the re-prediction interval $k$, per budget, at \texttt{nprobe} 256.}
+\label{fig:k}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig4_byte_coverage.png}
+\caption{Byte coverage (share of the target clusters' bytes that is cached) against budget at \texttt{nprobe} 256. Best raises the cluster hit rate at small budgets (Fig.~\ref{fig:hit}) without raising byte coverage.}
+\label{fig:bytes}
+\end{figure*}
+
+\subsection{Popularity, drift and per-question budgets}
+Adding training popularity (A5) changes the hit rate by at most 0.1 points, and the training half picks $\lambda = 0$ or a small value (0.05 or 0.1). Predicting $\qout$ as $\qin$ plus a learned drift (A6) closes 2 to 16 percent of the gap on HyDE, 2 to 7 percent on SubQuestion and nothing on Iter-RetGen. Per-question budgets from the predicted length (A7) change the hit rate by $-3$ to $+4$ percent of the gap, which is within noise. Using the true length is clearly worse: most questions get less than $B$, and the long ones gain little from more.
+
+\subsection{The combination}
+Best closes 71 percent of the gap on HyDE, 65 percent on SubQuestion, 80 percent on Iter-RetGen and 100 percent on Self-RAG at 1.25 GiB. Its gain over TeleRAG holds on every dataset (HyDE 17 to 18 points, SubQuestion 10 to 13, Iter-RetGen 15 to 19 at 1.25 GiB), and the 95 percent intervals over the three splits are at most $\pm 1.4$ points for the three-dataset means and at most $\pm 2.5$ points for any single dataset. At 7 and 10 GiB, Best brings HyDE to 98.2 and 99.5 percent and cuts its estimated CPU fallback scan at 7 GiB from 8.5 ms to 2.7 ms.
+
+\subsection{Byte coverage}
+The size-aware gains do not carry over to bytes (Fig.~\ref{fig:bytes}). At 1.25 GiB even the byte oracle covers only 2 to 4 points more of $\qout$'s bytes than TeleRAG (HyDE 30.9 versus 28.5 percent), because the budget, not the choice, is the limit. Best's byte coverage at 1.25 GiB is 26.7 percent on HyDE against 28.5 percent for TeleRAG, and the estimated fallback scan time is unchanged (47 versus 46 ms). Byte headroom opens up at 7 GiB (HyDE 100 versus 86.7 percent, SubQuestion 94.0 versus 80.4 percent), where Best also gains in bytes on HyDE (96.3 percent).
+
+\subsection{Robustness to nprobe}
+With the choices made at \texttt{nprobe} 256, Best still beats TeleRAG at \texttt{nprobe} 512 on every generation pipeline and budget (HyDE 27.7 versus 15.1 percent at 1.25 GiB). At \texttt{nprobe} 128 it beats TeleRAG on HyDE and SubQuestion but not on Iter-RetGen (69.0 versus 76.1 percent at 1.25 GiB), because A4's hit chances per rank bucket were learned against \texttt{nprobe} 256 targets; there, plain A3 also beats Best on HyDE (65.4 versus 58.4 percent) and SubQuestion (50.3 versus 48.9 percent). On the Self-RAG control, Best falls below TeleRAG at \texttt{nprobe} 128 (52.7 versus 61.2 percent at 1.25 GiB) and at \texttt{nprobe} 512 for 7 and 10 GiB (71.4 versus 82.3 percent at 7 GiB).
+
+\section{Discussion and Limitations}
+
+\textbf{Which metric matters.} Cluster hit rate counts clusters, not bytes. The size-aware gains at small budgets come from caching more small clusters; they leave the bytes a CPU fallback must scan unchanged. If search time is driven by the number of clusters that miss (for example, per-cluster launch or transfer overheads), the hit-rate gains translate into latency; if it is driven by bytes scanned, they do not, and only the streaming gains at larger budgets reduce the fallback work. Our simulation cannot tell which regime a real deployment is in.
+
+\textbf{Simulation, not a GPU run.} No transfer or search was timed. The fallback times are estimates from missed bytes and the measured CPU scan rate. Encoding partial rewrites competes with the LLM for the GPU; during development, running the encoder on the same GPU slowed generation sharply, so a deployment would need to encode on a separate device or the CPU.
+
+\textbf{A different LLM.} Llama 3.2 3B (4-bit) stands in for GPT-3.5. HyDE passages reach the 256-token cap on 46 percent of NQ questions, SubQuestion produces a median of 4 to 6 sub-questions (GPT-3.5: 1 to 5) with about 0.5 percent Python code instead of questions, and Iter-RetGen answers are 3 to 4 tokens long. The streaming gains depend on the rewrite length, so they would be smaller with TeleRAG's shorter GPT-3.5 outputs.
+
+\textbf{Iter-RetGen is a new condition.} Its Table 3 entry does not reproduce from TeleRAG's logs, and our round-1 documents overlap those in TeleRAG's logs on only 68 percent of identical queries, which suggests that the runs behind the logs used a different query or index embedding. Ours come from an exact search over TeleRAG's own index.
+
+\textbf{Tuning and sample.} All choices were made at \texttt{nprobe} 256, and A4 and Best do not transfer to \texttt{nprobe} 128 for Iter-RetGen; a deployment should learn A4's table for the \texttt{nprobe} it serves. Three splits of one question sample give narrow intervals but cannot capture variation across samples.
+
+\section{Conclusion}
+
+TeleRAG's lookahead rule leaves 17.6 to 24.7 points of cluster hit rate on the table at a 1.25 GiB budget. In our simulation, two cheap changes recover most of it: ranking clusters by learned hit chance per byte, which matters most at small budgets, and re-ranking from the partial rewrite every few tokens, which matters most when the rewrite is long. Together they close 65 to 80 percent of the gap at 1.25 GiB on the three generation pipelines, consistently across datasets. Popularity, learned drift and per-question budgets add little. Whether the hit-rate gains reduce end-to-end latency depends on whether search cost scales with missed clusters or missed bytes, which a GPU implementation would have to measure.
+
+\section*{Code Availability}
+Code, configuration and result files are available at \url{https://github.com/christopher-igweze/telerag-lookahead}. A single script (\texttt{run\_all.sh}) reruns every stage and resumes after interruption.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
