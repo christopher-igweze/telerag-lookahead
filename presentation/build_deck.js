@@ -380,11 +380,18 @@ pres.addSection({ title: "Demo" });
 // 10. Backup: demo replay excerpt, only once the demo has written one
 if (fs.existsSync(DEMO_REPLAY)) {
   const lines = fs.readFileSync(DEMO_REPLAY, "utf8").trimEnd().split("\n");
-  const excerpt = lines.slice(-14).join("\n"); // shortcut: last 14 lines assumed to hold the final table; check after demo.py changes
+  const q = lines.findIndex((l) => l.startsWith("Question"));
+  const t = lines.findIndex((l) => /^Predictor\s+Clusters\s+GiB used\s+Hit rate/.test(l));
+  if (q < 0 || t < 0) throw new Error("demo_replay.txt: no Question line or final table; update the excerpt rule");
+  // the question (and its quoted text on the next line), then the final table to the end
+  const excerpt = [...lines.slice(q, q + 2), "", ...lines.slice(t)].join("\n");
   const s = slide("Content", "Demo", "Backup: demo output", 0,
-    "Backup only. Show this if the live demo cannot run. It is the end of results/demo/demo_replay.txt, the saved replay output.");
-  text(s, excerpt, { x: M, y: 1.5, w: CW, h: 5.0, fontFace: MONO, fontSize: 14 });
-  text(s, "From results/demo/demo_replay.txt", { x: M, y: 6.55, w: CW, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
+    "Backup only. Show this if the live demo cannot run. It is the saved replay in results/demo/demo_replay.txt. " +
+    "Say: for this one NQ question, TeleRAG's fixed ranking hits 28.5 percent of the clusters the final query needs. " +
+    "Best, re-ranking every 4 tokens with size awareness, ends at 46.1 percent, against 53.5 for the oracle, so it closes 70 percent of the gap here. " +
+    "That is close to the study-wide 71 percent on HyDE at 1.25 GiB.");
+  text(s, excerpt, { x: M, y: 1.5, w: CW, h: 4.9, fontFace: MONO, fontSize: 18 });
+  text(s, "Excerpt from results/demo/demo_replay.txt (python src/demo.py)", { x: M, y: 6.5, w: CW, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
 }
 
 // 11. Limitations
