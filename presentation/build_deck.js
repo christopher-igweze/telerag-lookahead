@@ -1,0 +1,449 @@
+// Builds presentation/Smarter_Prediction_Lookahead_Retrieval.pptx.
+// From the project root:
+//   (cd presentation && npm install)          # once
+//   python3 presentation/crop_figures.py      # HyDE panel of fig1
+//   node presentation/build_deck.js
+// Result numbers are read from results/summary.csv and asserted against REPORT.md.
+// Visual tokens come from the design system's colors_and_type.css (paper, ink, rust, stone).
+// Inter and JetBrains Mono do not ship with Office, so Arial and Consolas stand in.
+
+const fs = require("fs");
+const path = require("path");
+const pptxgen = require("pptxgenjs");
+
+const ROOT = path.resolve(__dirname, "..");
+const OUT = path.join(__dirname, "Smarter_Prediction_Lookahead_Retrieval.pptx");
+const FIG1 = path.join(__dirname, "assets", "fig1_hyde.png");
+const DEMO_REPLAY = path.join(ROOT, "results", "demo", "demo_replay.txt");
+
+// --- tokens (colors_and_type.css) ---
+const PAPER = "EAE7E0", PAPER_LIGHT = "F7F5EF", INK = "1A1A1A", RUST = "B8532A", STONE = "8A8680";
+const RUST_BRIGHT = "CF6939", STONE_WARM = "8A857C";
+const SANS = "Arial", MONO = "Consolas";
+const THEME = {
+  name: "Paper Ink Rust",
+  headFontFace: SANS,
+  bodyFontFace: SANS,
+  colors: {
+    dk1: INK, lt1: PAPER, dk2: "1F1D1A", lt2: PAPER_LIGHT,
+    accent1: RUST, accent2: STONE, accent3: INK, accent4: RUST_BRIGHT, accent5: STONE_WARM, accent6: PAPER_LIGHT,
+    hlink: RUST, folHlink: STONE,
+  },
+};
+
+// --- data from results/summary.csv (nprobe 256, mean of 3 datasets x 3 splits) ---
+const csv = fs.readFileSync(path.join(ROOT, "results", "summary.csv"), "utf8").trim().split("\n");
+const head = csv[0].split(",");
+const rows = csv.slice(1).map((l) => Object.fromEntries(l.split(",").map((v, i) => [head[i], v])));
+function pct(pipeline, budget, predictor, metric) {
+  const r = rows.find((r) => r.pipeline === pipeline && r.dataset === "all" && r.budget_gb === budget &&
+    r.nprobe === "256" && r.predictor === predictor && r.metric === metric);
+  if (!r) throw new Error(`missing ${pipeline} ${budget} ${predictor} ${metric}`);
+  return 100 * Number(r.mean);
+}
+const f1 = (x) => x.toFixed(1);
+const f0 = (x) => Math.round(x).toFixed(0);
+const HIT = (p, pred) => pct(p, "1.25", pred, "hit");
+const GAP = (p, pred) => pct(p, "1.25", pred, "gap_closed_hit");
+// REPORT.md Summary / Results / RQ3 values the slides quote.
+const expect = [
+  [f1(HIT("hyde", "A1")), "28.5"], [f1(HIT("hyde", "Best")), "45.9"], [f1(HIT("hyde", "A2a")), "53.2"],
+  [f1(pct("hyde", "1.25", "Best", "byte_cov")), "26.7"], [f1(pct("hyde", "1.25", "A1", "byte_cov")), "28.5"],
+  [f0(GAP("hyde", "Best")), "71"], [f0(GAP("subq", "Best")), "65"], [f0(GAP("iter", "Best")), "80"],
+  [f0(GAP("selfrag", "Best")), "100"], [f0(GAP("hyde", "A4")), "47"], [f0(GAP("iter", "A4")), "77"],
+];
+for (const [got, want] of expect) if (got !== want) throw new Error(`summary.csv gives ${got}, REPORT.md says ${want}`);
+
+// --- deck ---
+const pres = new pptxgen();
+pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
+pres.title = "Smarter Prediction for Lookahead Retrieval";
+pres.author = "Benjamin Ufedo Adegbe";
+pres.theme = { headFontFace: SANS, bodyFontFace: SANS };
+
+const W = 13.333, M = 0.6, CW = W - 2 * M;
+const FOOTER = "Smarter Prediction for Lookahead Retrieval   |   Group 13";
+
+pres.defineSlideMaster({
+  title: "Title",
+  background: { color: PAPER },
+  objects: [
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 2.3, w: CW, h: 1.9, fontFace: SANS,
+      fontSize: 54, bold: true, color: INK, valign: "top", align: "left", margin: 0 }, text: "" } },
+  ],
+});
+pres.defineSlideMaster({
+  title: "Content",
+  background: { color: PAPER },
+  margin: [0.5, M, 0.6, M],
+  objects: [
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 0.4, w: CW, h: 0.9, fontFace: SANS,
+      fontSize: 34, bold: true, color: INK, valign: "middle", align: "left", margin: 0 }, text: "" } },
+    { text: { text: FOOTER, options: { x: M, y: 6.95, w: 8, h: 0.3, fontFace: MONO, fontSize: 11, color: STONE, margin: 0 } } },
+  ],
+  slideNumber: { x: W - M - 0.6, y: 6.95, w: 0.6, h: 0.3, fontFace: MONO, fontSize: 11, color: STONE, align: "right", margin: 0 },
+});
+// ink slab: one technical callout surface, for the demo
+pres.defineSlideMaster({
+  title: "Slab",
+  background: { color: INK },
+  objects: [
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 0.9, w: CW, h: 1.0, fontFace: SANS,
+      fontSize: 44, bold: true, color: PAPER, valign: "middle", align: "left", margin: 0 }, text: "" } },
+    { text: { text: FOOTER, options: { x: M, y: 6.95, w: 8, h: 0.3, fontFace: MONO, fontSize: 11, color: STONE_WARM, margin: 0 } } },
+  ],
+  slideNumber: { x: W - M - 0.6, y: 6.95, w: 0.6, h: 0.3, fontFace: MONO, fontSize: 11, color: STONE_WARM, align: "right", margin: 0 },
+});
+
+let totalSeconds = 0;
+function slide(master, section, title, seconds, notes) {
+  const s = pres.addSlide({ masterName: master, sectionTitle: section });
+  if (title !== null) s.addText(title, { placeholder: "title" });
+  if (seconds) totalSeconds += seconds;
+  s.addNotes(`${seconds ? `Target: ${seconds} seconds.` : "Not counted in the 8 minutes of slides."}\n\n${notes}`);
+  return s;
+}
+// every text box: no padding so text aligns with shapes, body font by default
+function text(s, t, o) {
+  s.addText(t, { isTextBox: true, margin: 0, fontFace: SANS, color: INK, fontSize: 20, valign: "top", ...o });
+}
+function frame(s, x, y, w, h, line = INK, dash) {
+  s.addShape(pres.shapes.RECTANGLE, { x, y, w, h, fill: { type: "none" }, line: { color: line, width: 1, dashType: dash } });
+}
+function rule(s, y, x = M, w = CW, color = INK) {
+  s.addShape(pres.shapes.LINE, { x, y, w, h: 0, line: { color, width: 0.75 } });
+}
+// a negative extent corrupts the file, so an upward arrow is drawn flipped
+function arrow(s, x, y, w, h) {
+  s.addShape(pres.shapes.LINE, { x, y: Math.min(y, y + h), w, h: Math.abs(h), flipV: h < 0,
+    line: { color: INK, width: 1.25, endArrowType: "triangle" } });
+}
+const cell = (t, o = {}) => ({ text: t, options: o });
+
+// 1. Title
+pres.addSection({ title: "Introduction" });
+{
+  const s = slide("Title", "Introduction", null, 20,
+    "Hi, I'm Benjamin, Group 13. My project is a research project on TeleRAG, a 2025 paper about making " +
+    "retrieval-augmented generation faster by prefetching parts of the vector index onto the GPU. " +
+    "I asked one question: can a smarter prediction of what to prefetch get much closer to the best possible result? " +
+    "I'll show the setup, the results, a short live demo, and the limits of what I did.");
+  text(s, "COURSE FINAL PROJECT   |   RESEARCH PROJECT", { x: M, y: 1.5, w: CW, h: 0.4, fontFace: MONO, fontSize: 14, color: STONE, charSpacing: 2 });
+  s.addText([
+    { text: "Smarter Prediction for", options: { breakLine: true } },
+    { text: "Lookahead Retrieval", options: { color: RUST } },
+  ], { placeholder: "title" });
+  text(s, "A simulation study of TeleRAG's lookahead prefetching (arXiv 2502.20969)", { x: M, y: 4.2, w: CW, h: 0.5, fontSize: 24 });
+  text(s, "Benjamin Ufedo Adegbe", { x: M, y: 5.4, w: CW, h: 0.45, fontSize: 22, bold: true });
+  text(s, "Group 13   |   December 4, 2026", { x: M, y: 5.9, w: CW, h: 0.4, fontFace: MONO, fontSize: 16, color: STONE });
+}
+
+// 2. Problem
+{
+  const s = slide("Content", "Introduction", "TeleRAG prefetches while the LLM is still rewriting", 60,
+    "Many RAG pipelines first ask the LLM to rewrite the question: HyDE writes a fake answer passage, SubQuestion " +
+    "splits the question, Iter-RetGen adds the previous answer. Only then do we search. " +
+    "The index is big: 21 million passages, about 60 GiB, split into 4,096 clusters. A GPU only has room for a slice of it. " +
+    "TeleRAG's trick: while the LLM is busy writing, copy clusters to the GPU in the background. It doesn't know " +
+    "the final query yet, so it ranks clusters by the original question and fills the budget nearest first. " +
+    "When the rewritten query is ready, clusters already on the GPU are hits; the rest go to the slower CPU path. " +
+    "So the whole game is how well we guess the final query's clusters from the original question.");
+  const y1 = 1.85, y2 = 3.15, bh = 0.95;
+  frame(s, M, 2.45, 2.2, bh);
+  text(s, [{ text: "q-in", options: { bold: true, breakLine: true } }, { text: "the user's question", options: { fontSize: 16 } }],
+    { x: M + 0.15, y: 2.45, w: 1.9, h: bh, valign: "middle", fontSize: 20 });
+  frame(s, 3.5, y1, 5.4, bh);
+  text(s, [{ text: "LLM rewrites q-in into q-out", options: { bold: true, breakLine: true } },
+    { text: "a passage (HyDE), sub-questions, or q-in + an answer", options: { fontSize: 16 } }],
+  { x: 3.65, y: y1, w: 5.1, h: bh, valign: "middle", fontSize: 20 });
+  frame(s, 3.5, y2, 5.4, bh, RUST);
+  text(s, [{ text: "Meanwhile: copy clusters to GPU", options: { bold: true, breakLine: true } },
+    { text: "ranked by q-in, nearest first, until the budget is full", options: { fontSize: 16 } }],
+  { x: 3.65, y: y2, w: 5.1, h: bh, valign: "middle", fontSize: 20 });
+  frame(s, 9.5, y1, W - M - 9.5, y2 + bh - y1);
+  text(s, [{ text: "Search with q-out", options: { bold: true, breakLine: true } },
+    { text: "clusters already on the GPU are hits; the rest fall back to the CPU", options: { fontSize: 16 } }],
+  { x: 9.65, y: y1, w: W - M - 9.8, h: y2 + bh - y1, valign: "middle", fontSize: 20 });
+  arrow(s, M + 2.2, 2.92, 0.7, -0.6); arrow(s, M + 2.2, 2.92, 0.7, 0.7);
+  arrow(s, 8.9, y1 + bh / 2, 0.6, 0); arrow(s, 8.9, y2 + bh / 2, 0.6, 0);
+  rule(s, 4.6);
+  text(s, "GPU memory is small: the index is 60 GiB, a prefetch budget is 1.25 to 10 GiB.", { x: M, y: 4.85, w: CW, h: 0.45 });
+  text(s, "The bet: q-in's nearest clusters are also q-out's. The better that guess, the more hits.", { x: M, y: 5.5, w: CW, h: 0.45 });
+}
+
+// 3. Headroom
+{
+  const a1 = HIT("hyde", "A1"), orc = HIT("hyde", "A2a");
+  const s = slide("Content", "Introduction", "Small budgets leave a large gap to the oracle", 50,
+    `On HyDE, at the smallest budget TeleRAG uses, 1.25 GiB, TeleRAG's ranking hits ${f1(a1)} percent of the clusters ` +
+    `the final query needs. An oracle that already knows the final query, with the same budget, reaches ${f1(orc)} percent. ` +
+    "The other pipelines show gaps of 18 to 25 points too. Hit rate here means the share of q-out's top 256 clusters that " +
+    "were already on the GPU. So my research question is: how much of that gap can a smarter predictor close, using only " +
+    "information that is really available before the rewrite is finished?");
+  const bx = 4.1, bw = 7.6, bh = 0.7;
+  const bars = [["TeleRAG (A1)", a1, INK, 1.8], ["Oracle, knows q-out (A2a)", orc, STONE, 2.8]];
+  for (const [label, v, color, y] of bars) {
+    text(s, label, { x: M, y, w: bx - M - 0.2, h: bh, valign: "middle", fontSize: 20 });
+    s.addShape(pres.shapes.RECTANGLE, { x: bx, y, w: bw * v / 100, h: bh, fill: { color }, line: { color, width: 0 } });
+    text(s, `${f1(v)}%`, { x: bx + bw * v / 100 + 0.2, y, w: 2, h: bh, valign: "middle", fontSize: 32, bold: true });
+  }
+  frame(s, bx, 1.8, bw, 1.7, STONE, "dash");
+  text(s, "100%", { x: bx + bw - 0.8, y: 3.55, w: 0.8, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE, align: "right" });
+  text(s, `HyDE, cluster hit rate, nprobe 256, mean of 3 datasets x 3 splits. Gap: ${f1(orc - a1)} points; 18 to 25 points on the other pipelines.`,
+    { x: M, y: 4.0, w: CW, h: 0.35, fontFace: MONO, fontSize: 14, color: STONE });
+  rule(s, 4.75);
+  text(s, [{ text: "Research question: ", options: { color: RUST, bold: true } },
+    { text: "how much of this gap can smarter prediction close, using only what is known before q-out is finished?", options: { bold: true } }],
+  { x: M, y: 5.0, w: CW, h: 1.2, fontSize: 26 });
+}
+
+// 4. Setup
+pres.addSection({ title: "Method" });
+{
+  const s = slide("Content", "Method", "Setup: TeleRAG's own index, a new LLM", 55,
+    "I used TeleRAG's own published index: the exact IVF4096 centroids and cluster sizes, 21 million Wikipedia passages, " +
+    "60 GiB, with the Contriever encoder they use. Same 1,024 questions per dataset that TeleRAG logged, from NQ, HotpotQA and TriviaQA. " +
+    "TeleRAG used GPT-3.5; I ran Llama 3.2 3B locally and logged every generation token by token, 12,288 generations in total, " +
+    "so I can replay what was known at every point of the stream. Four pipelines: HyDE, SubQuestion, Iter-RetGen, and Self-RAG " +
+    "as a control where the query never changes. Five budgets from 1.25 to 10 GiB, three train/test splits. " +
+    "To be clear: this is a simulation. I compute which clusters would be on the GPU when the query is ready. " +
+    "I did not time real transfers or search. The whole run took 10 hours 41 minutes on an Apple M4 with 16 GiB.");
+  const stats = [
+    ["21M", "passages in TeleRAG's IVF4096 index (60.1\u00A0GiB), Contriever encoder"],
+    ["3,072", "questions: TeleRAG's 1,024 each from NQ, HotpotQA, TriviaQA"],
+    ["12,288", "Llama 3.2 3B generations, streamed token by token"],
+    ["5 x 3", "budgets from 1.25 to 10\u00A0GiB, 3 train/test splits"],
+  ];
+  const cw = CW / 4;
+  stats.forEach(([n, l], i) => {
+    const x = M + i * cw;
+    text(s, n, { x, y: 1.75, w: cw - 0.35, h: 0.8, fontSize: 44, bold: true });
+    text(s, l, { x, y: 2.65, w: cw - 0.35, h: 1.3, fontSize: 18 });
+  });
+  rule(s, 4.25);
+  text(s, "Pipelines: HyDE, SubQuestion, Iter-RetGen, and Self-RAG as a control (q-out = q-in).", { x: M, y: 4.5, w: CW, h: 0.45 });
+  text(s, [{ text: "Simulation only: ", options: { bold: true, color: RUST } },
+    { text: "hits are computed from which clusters are cached when q-out is ready. No GPU transfer or search is timed." }],
+  { x: M, y: 5.15, w: CW, h: 0.8 });
+  text(s, "Apple M4, 16 GiB. Full run: 10 h 41 min.", { x: M, y: 6.1, w: CW, h: 0.35, fontFace: MONO, fontSize: 14, color: STONE });
+}
+
+// 5. Predictors
+{
+  const s = slide("Content", "Method", "What each predictor uses to pick clusters", 55,
+    "All predictors fill the same byte budget; they differ in how they rank clusters. A1 is TeleRAG itself. " +
+    "A2a and A2b are oracles: they see the finished query, so they are upper bounds, not something you can deploy. " +
+    "A3 re-ranks every 4 tokens using the partial rewrite. A4 is size-aware: it learns how likely each rank position is " +
+    "to be hit and divides by cluster size, so small likely clusters go first. A5 adds popularity, A6 learns how queries " +
+    "drift from the question, A7 gives longer rewrites a bigger budget. Best combines A3, A6 and A4, and uses A7 if training prefers it. " +
+    "Anything learned is fit on the train half and scored on the test half.");
+  const H = { bold: true, fontSize: 16, color: STONE, fontFace: MONO };
+  const P = (t, o = {}) => cell(t, { fontFace: MONO, bold: true, ...o });
+  const data = [
+    [cell("Predictor", H), cell("Ranks clusters by", H)],
+    [P("A1  TeleRAG"), cell("q-in's nearest clusters, nearest first (the baseline)")],
+    [P("A2a, A2b  oracles"), cell("the finished q-out: best cluster count / best byte coverage (upper bounds)")],
+    [P("A3  streaming"), cell("re-ranking every 4 tokens from the partial rewrite")],
+    [P("A4  size-aware"), cell("learned hit chance per byte, so small likely clusters go first")],
+    [P("A5  popularity"), cell("A1 plus how often a cluster was a target in training")],
+    [P("A6  drift"), cell("a predicted q-out: q-in plus a learned drift (ridge regression)")],
+    [P("A7  per-question"), cell("A1, with each budget scaled by predicted rewrite length (mean kept at B)")],
+    [P("Best", { color: RUST }), cell("A3's schedule on A6's drift, ranked as A4; A7 if training prefers it", { color: RUST })],
+  ];
+  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [3.4, CW - 3.4], rowH: 0.5, fontFace: SANS, fontSize: 18, color: INK,
+    valign: "middle", margin: [0, 0.12, 0, 0.12], border: { type: "solid", pt: 0.5, color: STONE } });
+  text(s, "A4 to A7 and Best are fit on the train half of each split and scored on the test half.",
+    { x: M, y: 6.3, w: CW, h: 0.35, fontFace: MONO, fontSize: 14, color: STONE });
+}
+
+// 6. Reproduction check
+{
+  const s = slide("Content", "Method", "Check: the code reproduces TeleRAG's tables", 40,
+    "Before trusting any new number, I checked that my simulator reproduces the paper from TeleRAG's own GPT-3.5 logs. " +
+    "Table 3 hit rates for HyDE, SubQuestion and Self-RAG match exactly, and the Table 1 overlaps match to within 0.2 points. " +
+    "The one miss is Iter-RetGen in Table 3: 50.6 against 45.1. The paper gives no formula for multi-round hit rate; the repo's rule " +
+    "gives 50.6, and the same log reproduces its Table 1 row, so the data is right. " +
+    "I also checked my Llama rewrites: they drift about as far from the question as GPT-3.5's did, HyDE overlap 70.5 to 72.5 against 73.1 to 75.3.");
+  const H = { bold: true, fontSize: 16, color: STONE, fontFace: MONO };
+  const N = (t, o = {}) => cell(t, { fontFace: MONO, align: "right", ...o });
+  const miss = { color: RUST, bold: true };
+  const data = [
+    [cell("Check (TeleRAG's logs, repo conventions)", H), cell("Ours", { ...H, align: "right" }), cell("Paper", { ...H, align: "right" })],
+    [cell("Table 3 (NQ): HyDE @ 7 GB"), N("87.3"), N("87.3")],
+    [cell("Table 3: SubQuestion @ 7 GB"), N("76.4"), N("76.4")],
+    [cell("Table 3: Self-RAG @ 1.25 GB"), N("31.0"), N("31.0")],
+    [cell("Table 3: Iter-RetGen @ 2.5 GB", miss), N("50.6", miss), N("45.1", miss)],
+    [cell("Table 1 overlap: HyDE"), N("73.1 / 75.3 / 73.3"), N("73.1 / 75.3 / 73.1")],
+    [cell("Table 1 overlap: SubQuestion"), N("63.2 / 62.5 / 61.7"), N("63.2 / 62.5 / 61.6")],
+    [cell("Table 1 overlap: Iter-RetGen round 1"), N("83.8 / 89.4 / 86.3"), N("83.8 / 89.4 / 86.1")],
+  ];
+  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [5.5, 3.3, 3.3], rowH: 0.5, fontFace: SANS, fontSize: 18, color: INK,
+    valign: "middle", margin: [0, 0.12, 0, 0.12], border: { type: "solid", pt: 0.5, color: STONE } });
+  text(s, "Overlap columns: NQ / HotpotQA / TriviaQA. All values in %.", { x: M, y: 5.65, w: CW, h: 0.3, fontFace: MONO, fontSize: 14, color: STONE });
+  text(s, "6 of 7 match within 0.2 points. Llama's rewrites drift about as far as GPT-3.5's (HyDE overlap 70.5 to 72.5 vs 73.1 to 75.3).",
+    { x: M, y: 6.05, w: CW, h: 0.7, fontSize: 20 });
+}
+
+// 7. Main result
+pres.addSection({ title: "Results" });
+{
+  const s = slide("Content", "Results", "Best closes 65 to 80% of the gap at 1.25 GiB", 60,
+    "This is the main result, shown for HyDE. Blue is TeleRAG, green dashed is the oracle, orange is Best. " +
+    `At 1.25 GiB Best goes from ${f1(HIT("hyde", "A1"))} to ${f1(HIT("hyde", "Best"))} percent, against an oracle at ${f1(HIT("hyde", "A2a"))}. ` +
+    `Measured as a share of the gap between TeleRAG and the oracle, Best closes ${f0(GAP("hyde", "Best"))} percent on HyDE, ` +
+    `${f0(GAP("subq", "Best"))} on SubQuestion, ${f0(GAP("iter", "Best"))} on Iter-RetGen, and all of it on Self-RAG. ` +
+    "It holds on every dataset, and the 95 percent intervals over the three splits are at most plus or minus 2.5 points. " +
+    "At 7 and 10 GiB Best brings HyDE to 98 to 99.5 percent.");
+  const iw = 6.7, ih = iw * 497 / 720;
+  s.addImage({ path: FIG1, x: M, y: 1.5, w: iw, h: ih, altText: "HyDE cluster hit rate vs prefetch budget: A1 TeleRAG, Best, A2a count oracle, A2b byte oracle" });
+  text(s, "Figure 1, HyDE panel. Mean of 3 datasets x 3 splits, nprobe 256.", { x: M, y: 1.5 + ih + 0.1, w: iw, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
+  const rx = 7.8, rw = W - M - rx;
+  text(s, "65 to 80%", { x: rx, y: 1.6, w: rw, h: 0.95, fontSize: 54, bold: true, color: RUST });
+  text(s, "of the TeleRAG-to-oracle gap on HyDE, SubQuestion and Iter-RetGen (100% on Self-RAG)", { x: rx, y: 2.6, w: rw, h: 1.0, fontSize: 18 });
+  rule(s, 3.85, rx, rw);
+  const kv = [["TeleRAG", HIT("hyde", "A1")], ["Best", HIT("hyde", "Best")], ["Oracle", HIT("hyde", "A2a")]];
+  kv.forEach(([k, v], i) => {
+    text(s, k, { x: rx, y: 4.0 + i * 0.55, w: 2.5, h: 0.5, fontSize: 24, valign: "middle", bold: k === "Best" });
+    text(s, `${f1(v)}%`, { x: rx + 2.5, y: 4.0 + i * 0.55, w: rw - 2.5, h: 0.5, fontSize: 24, valign: "middle", align: "right", fontFace: MONO, bold: k === "Best" });
+  });
+  text(s, "HyDE hit rate at 1.25 GiB", { x: rx, y: 5.7, w: rw, h: 0.3, fontFace: MONO, fontSize: 14, color: STONE });
+  text(s, "Holds on every dataset; 95% intervals within plus or minus 2.5 points.", { x: rx, y: 6.05, w: rw, h: 0.65, fontSize: 16 });
+}
+
+// 8. What drives it
+{
+  const s = slide("Content", "Results", "Size awareness and streaming do the work", 60,
+    "Which ingredient matters? This table is the share of the gap each predictor closes on its own at 1.25 GiB. " +
+    "Size awareness, A4, is the biggest single gain: 47 to 77 percent. Streaming, A3, helps when the rewrite is long: " +
+    "on HyDE, re-predicting every 4 tokens adds 9.3 points, every 16 tokens only 3.4. On Iter-RetGen, Llama's answers are " +
+    "3 to 4 tokens long, so there is almost nothing to stream. Popularity, drift and per-question budgets add little or nothing. " +
+    "One honest catch: A4 wins by caching more, smaller clusters. The share of q-out's bytes that is cached does not improve; " +
+    "Best covers 26.7 percent of the bytes on HyDE against 28.5 for TeleRAG. If search time is driven by bytes scanned rather than " +
+    "clusters, that gain disappears.");
+  const H = { bold: true, fontSize: 16, color: STONE, fontFace: MONO, align: "right" };
+  const pipes = ["hyde", "subq", "iter"];
+  const data = [[cell("Predictor", { ...H, align: "left" }), cell("HyDE", H), cell("SubQ", H), cell("Iter", H)]];
+  for (const p of ["A3", "A4", "A5", "A6", "A7", "Best"]) {
+    const o = p === "Best" ? { bold: true } : {};
+    data.push([cell(p, { fontFace: MONO, bold: true }), ...pipes.map((q) => cell(f0(GAP(q, p)), { fontFace: MONO, align: "right", ...o }))]);
+  }
+  s.addTable(data, { x: M, y: 1.55, w: 5.6, colW: [1.7, 1.3, 1.3, 1.3], rowH: 0.52, fontFace: SANS, fontSize: 20, color: INK,
+    valign: "middle", margin: [0, 0.12, 0, 0.12], border: { type: "solid", pt: 0.5, color: STONE } });
+  text(s, "% of the oracle gap closed at 1.25 GiB, nprobe 256, mean of 3 datasets x 3 splits.",
+    { x: M, y: 5.35, w: 5.6, h: 0.6, fontFace: MONO, fontSize: 13, color: STONE });
+  const rx = 6.8, rw = W - M - rx;
+  text(s, [{ text: "A4, size-aware: ", options: { bold: true } }, { text: "the biggest single gain at small budgets." }],
+    { x: rx, y: 1.55, w: rw, h: 0.7, fontSize: 20 });
+  text(s, [{ text: "A3, streaming: ", options: { bold: true } }, { text: "helps when the rewrite is long. HyDE: every 4 tokens adds 9.3 points, every 16 only 3.4." }],
+    { x: rx, y: 2.4, w: rw, h: 1.0, fontSize: 20 });
+  text(s, [{ text: "A5, A6, A7: ", options: { bold: true } }, { text: "little or nothing." }],
+    { x: rx, y: 3.55, w: rw, h: 0.4, fontSize: 20 });
+  rule(s, 4.25, rx, rw);
+  text(s, [{ text: "The catch: ", options: { bold: true, color: RUST } },
+    { text: `A4 caches more, smaller clusters. Byte coverage does not improve: Best ${f1(pct("hyde", "1.25", "Best", "byte_cov"))}% vs TeleRAG ${f1(pct("hyde", "1.25", "A1", "byte_cov"))}% (HyDE, 1.25 GiB).` }],
+  { x: rx, y: 4.45, w: rw, h: 1.5, fontSize: 20 });
+}
+
+// 9. Live demo
+pres.addSection({ title: "Demo" });
+{
+  const s = slide("Slab", "Demo", "One question, streamed", 0,
+    "About 90 seconds, run live in a terminal. Not counted in the slide time. " +
+    "Say: this replays one saved Llama rewrite token by token. Watch the rewrite appear, and watch Best's prefetch picks change " +
+    "as tokens arrive. At the end, the table shows each predictor's hit rate on this question against the oracle at 1.25 GiB. " +
+    "If the terminal fails, show the backup screenshot or video in the frame on the right and talk through it.");
+  text(s, "LIVE DEMO", { x: M, y: 0.5, w: 4, h: 0.35, fontFace: MONO, fontSize: 14, color: RUST_BRIGHT, charSpacing: 2 });
+  const lw = 6.1;
+  frame(s, M, 2.3, lw, 0.9, PAPER);
+  text(s, "python src/demo.py", { x: M + 0.25, y: 2.3, w: lw - 0.5, h: 0.9, fontFace: MONO, fontSize: 30, color: PAPER, valign: "middle" });
+  text(s, "What to watch", { x: M, y: 3.6, w: lw, h: 0.4, fontSize: 20, bold: true, color: PAPER });
+  text(s, [
+    { text: "The rewrite streams in, token by token.", options: { bullet: true, breakLine: true } },
+    { text: "Best's prefetch picks change as tokens arrive.", options: { bullet: true, breakLine: true } },
+    { text: "Final table: each predictor vs the oracle at 1.25 GiB.", options: { bullet: true } },
+  ], { x: M, y: 4.1, w: lw, h: 2.2, fontSize: 20, color: PAPER, paraSpaceAfter: 10 });
+  const fx = 7.3, fw = W - M - fx;
+  frame(s, fx, 2.3, fw, 4.2, STONE_WARM, "dash");
+  text(s, "Backup: place a screenshot or video of the demo here", { x: fx, y: 4.1, w: fw, h: 0.6, fontFace: MONO, fontSize: 14, color: STONE_WARM, align: "center", valign: "middle" });
+}
+
+// 10. Backup: demo replay excerpt, only once the demo has written one
+if (fs.existsSync(DEMO_REPLAY)) {
+  const lines = fs.readFileSync(DEMO_REPLAY, "utf8").trimEnd().split("\n");
+  const excerpt = lines.slice(-14).join("\n"); // shortcut: last 14 lines assumed to hold the final table; check after demo.py changes
+  const s = slide("Content", "Demo", "Backup: demo output", 0,
+    "Backup only. Show this if the live demo cannot run. It is the end of results/demo/demo_replay.txt, the saved replay output.");
+  text(s, excerpt, { x: M, y: 1.5, w: CW, h: 5.0, fontFace: MONO, fontSize: 14 });
+  text(s, "From results/demo/demo_replay.txt", { x: M, y: 6.55, w: CW, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
+}
+
+// 11. Limitations
+pres.addSection({ title: "Wrap-up" });
+{
+  const s = slide("Content", "Wrap-up", "Limitations", 45,
+    "Five limits to keep in mind. First, this is a simulation: I never timed transfers or searches, fallback times are estimates. " +
+    "Second, hit rate counts clusters, not bytes, and the size-aware gains come from small clusters. Third, I used Llama 3.2 3B " +
+    "instead of GPT-3.5, which changes rewrite lengths; that matters most for streaming. My Iter-RetGen is a new condition, not the paper's. " +
+    "Fourth, every choice was tuned at nprobe 256; at 128 Best loses to TeleRAG on Iter-RetGen, so A4 must be learned per nprobe. " +
+    "Fifth, encoding a partial rewrite costs 11.8 milliseconds on an idle GPU, but sharing the LLM's GPU slowed generation sharply, " +
+    "so a real system should encode on another device. And three splits of one question sample is a small basis for intervals.");
+  const items = [
+    ["Simulation, not a GPU run", "hits come from which clusters are cached; no transfer or search was timed"],
+    ["Clusters, not bytes", "size-aware gains come from more small clusters, not fewer bytes left to search"],
+    ["A different LLM", "Llama 3.2 3B, not GPT-3.5: Iter-RetGen is a new condition and rewrite lengths differ"],
+    ["Tuned at nprobe 256", "at nprobe 128, Best loses to TeleRAG on Iter-RetGen"],
+    ["Encoding cost", "11.8 ms per partial rewrite on an idle GPU; sharing the LLM's GPU slowed generation"],
+    ["Small sample", "3 splits of one question sample"],
+  ];
+  const y0 = 1.55, rh = 0.82;
+  items.forEach(([k, v], i) => {
+    const y = y0 + i * rh;
+    rule(s, y, M, CW, STONE);
+    text(s, k, { x: M, y: y + 0.12, w: 3.9, h: rh - 0.2, fontSize: 20, bold: true, valign: "middle" });
+    text(s, v, { x: M + 4.1, y: y + 0.12, w: CW - 4.1, h: rh - 0.2, fontSize: 20, valign: "middle" });
+  });
+  rule(s, y0 + items.length * rh, M, CW, STONE);
+}
+
+// 12. Takeaways
+{
+  const s = slide("Content", "Wrap-up", "Takeaways", 35,
+    "Three things to remember. There is real headroom: at 1.25 GiB an oracle nearly doubles TeleRAG's hit rate on HyDE. " +
+    "Smarter prediction closes most of it, 65 to 80 percent, mainly from size awareness and from re-predicting as the rewrite streams in. " +
+    "But a cluster hit is not a byte saved, so the right predictor depends on what drives search time. Thank you, happy to take questions.");
+  const pts = [
+    ["1", `There is headroom: at 1.25 GiB an oracle nearly doubles TeleRAG's hit rate on HyDE (${f1(HIT("hyde", "A1"))}% to ${f1(HIT("hyde", "A2a"))}%).`],
+    ["2", "Smarter prediction closes most of it: Best closes 65 to 80% of the gap, mainly from size awareness and streaming."],
+    ["3", "A cluster hit is not a byte saved: what drives search time decides the right predictor."],
+  ];
+  pts.forEach(([n, t], i) => {
+    const y = 1.6 + i * 1.15;
+    text(s, n, { x: M, y, w: 0.7, h: 0.9, fontSize: 44, bold: true, color: RUST });
+    text(s, t, { x: M + 0.9, y: y + 0.05, w: CW - 0.9, h: 0.95, fontSize: 22 });
+  });
+  rule(s, 5.25);
+  text(s, "Thank you. Questions?", { x: M, y: 5.5, w: CW, h: 0.8, fontSize: 36, bold: true });
+}
+
+(async () => {
+  await pres.writeFile({ fileName: OUT });
+  try {
+    const skill = process.env.PPTX_SKILL_DIR;
+    if (!skill) throw new Error("PPTX_SKILL_DIR not set");
+    process.env.NODE_PATH = path.join(__dirname, "node_modules"); // lets the skill script find jszip
+    require("module").Module._initPaths();
+    await require(path.join(skill, "scripts", "apply_theme.js")).applyTheme(OUT, THEME);
+  } catch (e) {
+    console.warn(`theme colors not applied (${e.message}); slides use explicit hex colors, so they render the same`);
+  }
+  // pptxgenjs's default master uses an en dash as the level 2 and 4 bullet; the deck must contain none
+  const JSZip = require("jszip");
+  const zip = await JSZip.loadAsync(fs.readFileSync(OUT));
+  const master = "ppt/slideMasters/slideMaster1.xml";
+  zip.file(master, (await zip.file(master).async("string")).replace(/char="\u2013"/g, 'char="-"'), { createFolders: false });
+  fs.writeFileSync(OUT, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+  for (const name of Object.keys(zip.files)) {
+    if (/[\u2013\u2014]/.test(await zip.file(name)?.async("string") ?? "")) throw new Error(`long dash left in ${name}`);
+  }
+  console.log(`wrote ${OUT}; slide notes total ${totalSeconds} s (${(totalSeconds / 60).toFixed(1)} min) excluding the demo`);
+})();
