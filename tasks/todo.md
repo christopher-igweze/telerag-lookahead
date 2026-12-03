@@ -19,11 +19,11 @@
 - Headline: Best closes 65 to 80% of the oracle gap at 1.25 GiB; A4 (size) and A3 (streaming, on long rewrites) carry it; A5, A6, A7 add little.
 
 # Presentation (Fri 2026-12-04, 10 min talk + demo, .pptx upload)
-- [ ] Demo: `src/demo.py`, one question, replay of saved Llama rewrite by default, `--live` via Ollama, predictors vs oracle at 1.25 GiB
-- [ ] Demo self-check: replay numbers match `work/sim` for the same question
-- [ ] Deck: .pptx in `presentation/`, about 10 slides, speaker notes with timing, demo slide
+- [x] Demo: `src/demo.py`, one question, replay of saved Llama rewrite by default, `--live` via Ollama, predictors vs oracle at 1.25 GiB
+- [x] Demo self-check: replay numbers match `work/sim` for the same question
+- [x] Deck: .pptx in `presentation/`, about 10 slides, speaker notes with timing, demo slide
 - [ ] Backup screen recording of the demo for the deck
 
 # Paper (Fri 2026-12-11, IEEE double-column PDF + GitHub link)
 - [ ] IEEE LaTeX from REPORT.md
-- [ ] GitHub remote (ask before creating or pushing)
+- [x] GitHub remote: github.com/christopher-igweze/telerag-lookahead, public
