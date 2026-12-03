@@ -15,6 +15,11 @@ const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(__dirname, "Smarter_Prediction_Lookahead_Retrieval.pptx");
 const FIG1 = path.join(__dirname, "assets", "fig1_hyde.png");
 const DEMO_REPLAY = path.join(ROOT, "results", "demo", "demo_replay.txt");
+// Title slide and speaker notes; edit here. Speaker 1 has slides 1 to 4, Speaker 2 slides 5 to 8, Speaker 3 the demo to the end.
+const PRESENTERS = ["Victor Obichukwuka Anayo", "Ifeanyi Igweze", "Benjamin Ufedo Adegbe"];
+const COURSE = "COSC 5606 Database Management Systems", SCHOOL = "Algoma University", INSTRUCTOR = "Md Al Maruf";
+const DATE = "Friday, December 4, 2026", GROUP = "Group 13";
+const CODE_URL = "https://github.com/christopher-igweze/telerag-lookahead";
 
 // --- tokens (colors_and_type.css) ---
 const PAPER = "EAE7E0", PAPER_LIGHT = "F7F5EF", INK = "1A1A1A", RUST = "B8532A", STONE = "8A8680";
@@ -58,7 +63,7 @@ for (const [got, want] of expect) if (got !== want) throw new Error(`summary.csv
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
 pres.title = "Smarter Prediction for Lookahead Retrieval";
-pres.author = "Benjamin Ufedo Adegbe";
+pres.author = PRESENTERS.join(", ");
 pres.theme = { headFontFace: SANS, bodyFontFace: SANS };
 
 const W = 13.333, M = 0.6, CW = W - 2 * M;
@@ -68,7 +73,7 @@ pres.defineSlideMaster({
   title: "Title",
   background: { color: PAPER },
   objects: [
-    { placeholder: { options: { name: "title", type: "title", x: M, y: 2.3, w: CW, h: 1.9, fontFace: SANS,
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 1.6, w: CW, h: 1.9, fontFace: SANS,
       fontSize: 54, bold: true, color: INK, valign: "top", align: "left", margin: 0 }, text: "" } },
   ],
 });
@@ -95,12 +100,13 @@ pres.defineSlideMaster({
   slideNumber: { x: W - M - 0.6, y: 6.95, w: 0.6, h: 0.3, fontFace: MONO, fontSize: 11, color: STONE_WARM, align: "right", margin: 0 },
 });
 
-let totalSeconds = 0;
+let totalSeconds = 0, speaker = 1;
 function slide(master, section, title, seconds, notes) {
   const s = pres.addSlide({ masterName: master, sectionTitle: section });
   if (title !== null) s.addText(title, { placeholder: "title" });
   if (seconds) totalSeconds += seconds;
-  s.addNotes(`${seconds ? `Target: ${seconds} seconds.` : "Not counted in the 8 minutes of slides."}\n\n${notes}`);
+  s.addNotes(`Speaker ${speaker} (${PRESENTERS[speaker - 1]}). ` +
+    `${seconds ? `Target: ${seconds} seconds.` : "Not counted in the 8 minutes of slides."}\n\n${notes}`);
   return s;
 }
 // every text box: no padding so text aligns with shapes, body font by default
@@ -124,18 +130,19 @@ const cell = (t, o = {}) => ({ text: t, options: o });
 pres.addSection({ title: "Introduction" });
 {
   const s = slide("Title", "Introduction", null, 20,
-    "Hi, I'm Benjamin, Group 13. My project is a research project on TeleRAG, a 2025 paper about making " +
+    `Hi, we're ${GROUP}: ${PRESENTERS.join(", ")}. Our research project is on TeleRAG, a 2025 paper about making ` +
     "retrieval-augmented generation faster by prefetching parts of the vector index onto the GPU. " +
-    "I asked one question: can a smarter prediction of what to prefetch get much closer to the best possible result? " +
-    "I'll show the setup, the results, a short live demo, and the limits of what I did.");
-  text(s, "COURSE FINAL PROJECT   |   RESEARCH PROJECT", { x: M, y: 1.5, w: CW, h: 0.4, fontFace: MONO, fontSize: 14, color: STONE, charSpacing: 2 });
+    "We asked one question: can a smarter prediction of what to prefetch get much closer to the best possible result? " +
+    "We'll show the setup, the results, a short live demo, and the limits of what we did.");
+  text(s, `${COURSE}   |   ${SCHOOL}`.toUpperCase(), { x: M, y: 0.9, w: CW, h: 0.4, fontFace: MONO, fontSize: 14, color: STONE, charSpacing: 2 });
   s.addText([
     { text: "Smarter Prediction for", options: { breakLine: true } },
     { text: "Lookahead Retrieval", options: { color: RUST } },
   ], { placeholder: "title" });
-  text(s, "A simulation study of TeleRAG's lookahead prefetching (arXiv 2502.20969)", { x: M, y: 4.2, w: CW, h: 0.5, fontSize: 24 });
-  text(s, "Benjamin Ufedo Adegbe", { x: M, y: 5.4, w: CW, h: 0.45, fontSize: 22, bold: true });
-  text(s, "Group 13   |   December 4, 2026", { x: M, y: 5.9, w: CW, h: 0.4, fontFace: MONO, fontSize: 16, color: STONE });
+  text(s, "A simulation study of TeleRAG's lookahead prefetching (arXiv 2502.20969)", { x: M, y: 3.5, w: CW, h: 0.5, fontSize: 24 });
+  text(s, PRESENTERS.join("   |   "), { x: M, y: 4.6, w: CW, h: 0.45, fontSize: 22, bold: true });
+  text(s, `Course final project (research project)   |   Instructor: ${INSTRUCTOR}`, { x: M, y: 5.25, w: CW, h: 0.4, fontFace: MONO, fontSize: 16, color: STONE });
+  text(s, `${GROUP}   |   ${DATE}`, { x: M, y: 5.7, w: CW, h: 0.4, fontFace: MONO, fontSize: 16, color: STONE });
 }
 
 // 2. Problem
@@ -178,7 +185,7 @@ pres.addSection({ title: "Introduction" });
     `On HyDE, at the smallest budget TeleRAG uses, 1.25 GiB, TeleRAG's ranking hits ${f1(a1)} percent of the clusters ` +
     `the final query needs. An oracle that already knows the final query, with the same budget, reaches ${f1(orc)} percent. ` +
     "The other pipelines show gaps of 18 to 25 points too. Hit rate here means the share of q-out's top 256 clusters that " +
-    "were already on the GPU. So my research question is: how much of that gap can a smarter predictor close, using only " +
+    "were already on the GPU. So our research question is: how much of that gap can a smarter predictor close, using only " +
     "information that is really available before the rewrite is finished?");
   const bx = 4.1, bw = 7.6, bh = 0.7;
   const bars = [["TeleRAG (A1)", a1, INK, 1.8], ["Oracle, knows q-out (A2a)", orc, STONE, 2.8]];
@@ -201,13 +208,13 @@ pres.addSection({ title: "Introduction" });
 pres.addSection({ title: "Method" });
 {
   const s = slide("Content", "Method", "Setup: TeleRAG's own index, a new LLM", 55,
-    "I used TeleRAG's own published index: the exact IVF4096 centroids and cluster sizes, 21 million Wikipedia passages, " +
+    "We used TeleRAG's own published index: the exact IVF4096 centroids and cluster sizes, 21 million Wikipedia passages, " +
     "60 GiB, with the Contriever encoder they use. Same 1,024 questions per dataset that TeleRAG logged, from NQ, HotpotQA and TriviaQA. " +
-    "TeleRAG used GPT-3.5; I ran Llama 3.2 3B locally and logged every generation token by token, 12,288 generations in total, " +
-    "so I can replay what was known at every point of the stream. Four pipelines: HyDE, SubQuestion, Iter-RetGen, and Self-RAG " +
+    "TeleRAG used GPT-3.5; we ran Llama 3.2 3B locally and logged every generation token by token, 12,288 generations in total, " +
+    "so we can replay what was known at every point of the stream. Four pipelines: HyDE, SubQuestion, Iter-RetGen, and Self-RAG " +
     "as a control where the query never changes. Five budgets from 1.25 to 10 GiB, three train/test splits. " +
-    "To be clear: this is a simulation. I compute which clusters would be on the GPU when the query is ready. " +
-    "I did not time real transfers or search. The whole run took 10 hours 41 minutes on an Apple M4 with 16 GiB.");
+    "To be clear: this is a simulation. We compute which clusters would be on the GPU when the query is ready. " +
+    "We did not time real transfers or search. The whole run took 10 hours 41 minutes on an Apple M4 with 16 GiB.");
   const stats = [
     ["21M", "passages in TeleRAG's IVF4096 index (60.1\u00A0GiB), Contriever encoder"],
     ["3,072", "questions: TeleRAG's 1,024 each from NQ, HotpotQA, TriviaQA"],
@@ -229,6 +236,7 @@ pres.addSection({ title: "Method" });
 }
 
 // 5. Predictors
+speaker = 2;
 {
   const s = slide("Content", "Method", "What each predictor uses to pick clusters", 55,
     "All predictors fill the same byte budget; they differ in how they rank clusters. A1 is TeleRAG itself. " +
@@ -259,11 +267,11 @@ pres.addSection({ title: "Method" });
 // 6. Reproduction check
 {
   const s = slide("Content", "Method", "Check: the code reproduces TeleRAG's tables", 40,
-    "Before trusting any new number, I checked that my simulator reproduces the paper from TeleRAG's own GPT-3.5 logs. " +
+    "Before trusting any new number, we checked that our simulator reproduces the paper from TeleRAG's own GPT-3.5 logs. " +
     "Table 3 hit rates for HyDE, SubQuestion and Self-RAG match exactly, and the Table 1 overlaps match to within 0.2 points. " +
     "The one miss is Iter-RetGen in Table 3: 50.6 against 45.1. The paper gives no formula for multi-round hit rate; the repo's rule " +
     "gives 50.6, and the same log reproduces its Table 1 row, so the data is right. " +
-    "I also checked my Llama rewrites: they drift about as far from the question as GPT-3.5's did, HyDE overlap 70.5 to 72.5 against 73.1 to 75.3.");
+    "We also checked our Llama rewrites: they drift about as far from the question as GPT-3.5's did, HyDE overlap 70.5 to 72.5 against 73.1 to 75.3.");
   const H = { bold: true, fontSize: 16, color: STONE, fontFace: MONO };
   const N = (t, o = {}) => cell(t, { fontFace: MONO, align: "right", ...o });
   const miss = { color: RUST, bold: true };
@@ -345,6 +353,7 @@ pres.addSection({ title: "Results" });
 }
 
 // 9. Live demo
+speaker = 3;
 pres.addSection({ title: "Demo" });
 {
   const s = slide("Slab", "Demo", "One question, streamed", 0,
@@ -381,9 +390,9 @@ if (fs.existsSync(DEMO_REPLAY)) {
 pres.addSection({ title: "Wrap-up" });
 {
   const s = slide("Content", "Wrap-up", "Limitations", 45,
-    "Five limits to keep in mind. First, this is a simulation: I never timed transfers or searches, fallback times are estimates. " +
-    "Second, hit rate counts clusters, not bytes, and the size-aware gains come from small clusters. Third, I used Llama 3.2 3B " +
-    "instead of GPT-3.5, which changes rewrite lengths; that matters most for streaming. My Iter-RetGen is a new condition, not the paper's. " +
+    "Five limits to keep in mind. First, this is a simulation: we never timed transfers or searches, fallback times are estimates. " +
+    "Second, hit rate counts clusters, not bytes, and the size-aware gains come from small clusters. Third, we used Llama 3.2 3B " +
+    "instead of GPT-3.5, which changes rewrite lengths; that matters most for streaming. Our Iter-RetGen is a new condition, not the paper's. " +
     "Fourth, every choice was tuned at nprobe 256; at 128 Best loses to TeleRAG on Iter-RetGen, so A4 must be learned per nprobe. " +
     "Fifth, encoding a partial rewrite costs 11.8 milliseconds on an idle GPU, but sharing the LLM's GPU slowed generation sharply, " +
     "so a real system should encode on another device. And three splits of one question sample is a small basis for intervals.");
@@ -422,7 +431,9 @@ pres.addSection({ title: "Wrap-up" });
     text(s, t, { x: M + 0.9, y: y + 0.05, w: CW - 0.9, h: 0.95, fontSize: 22 });
   });
   rule(s, 5.25);
-  text(s, "Thank you. Questions?", { x: M, y: 5.5, w: CW, h: 0.8, fontSize: 36, bold: true });
+  text(s, "Thank you. Questions?", { x: M, y: 5.4, w: CW, h: 0.7, fontSize: 36, bold: true });
+  text(s, [{ text: "Code: ", options: { color: STONE } }, { text: CODE_URL, options: { hyperlink: { url: CODE_URL }, color: INK } }],
+    { x: M, y: 6.15, w: CW, h: 0.4, fontFace: MONO, fontSize: 18 });
 }
 
 (async () => {
