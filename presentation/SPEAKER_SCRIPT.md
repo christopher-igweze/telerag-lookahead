@@ -84,7 +84,7 @@ Thanks Ifeanyi. Which idea matters most? This table shows how much of the gap ea
 
 **Benjamin**
 
-About 90 seconds, run live in a terminal. Run: .venv/bin/python src/demo.py (a replay, needs no internet). Make the terminal at least 100 columns wide at a large font, and run it directly, not through a pipe. Say: this replays one saved rewrite word by word. Watch the rewrite appear, and watch Best's guess improve as words arrive while TeleRAG's stays fixed. At the end, the table shows each method's hit rate on this question: TeleRAG 28.5, Best 46.1, perfect 53.5, so Best closes 70 percent of the gap here, close to the 71 percent average. If the terminal fails, skip to backup slide B1, which shows the same table.
+About 90 seconds, run live in a terminal. In the project folder run: python src/demo.py (a replay, needs no internet; it switches to the project's .venv by itself). Make the terminal at least 100 columns wide at a large font, and run it directly, not through a pipe. Say: this replays one saved rewrite word by word. Watch the rewrite appear, and watch Best's guess improve as words arrive while TeleRAG's stays fixed. At the end, the table shows each method's hit rate on this question: TeleRAG 28.5, Best 46.1, perfect 53.5, so Best closes 70 percent of the gap here, close to the 71 percent average. If the terminal fails, skip to backup slide B1, which shows the same table.
 
 ## Slide 13: Discussion, limitations and future work
 

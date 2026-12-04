@@ -376,7 +376,7 @@ function pair(acc, r, i) {
 // 12. Demonstration
 {
   const s = slide("Demonstration", 2, 0,
-    "About 90 seconds, run live in a terminal. Run: .venv/bin/python src/demo.py (a replay, needs no internet). " +
+    "About 90 seconds, run live in a terminal. In the project folder run: python src/demo.py (a replay, needs no internet; it switches to the project's .venv by itself). " +
     "Make the terminal at least 100 columns wide at a large font, and run it directly, not through a pipe. " +
     "Say: this replays one saved rewrite word by word. Watch the rewrite appear, and watch Best's guess improve as words arrive while TeleRAG's stays fixed. " +
     "At the end, the table shows each method's hit rate on this question: TeleRAG 28.5, Best 46.1, perfect 53.5, so Best closes 70 percent of the gap here, " +
