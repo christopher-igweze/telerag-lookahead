@@ -23,7 +23,9 @@
 - [x] Demo self-check: replay numbers match `work/sim` for the same question
 - [x] Deck: .pptx in `presentation/`, about 10 slides, speaker notes with timing, demo slide
 - [ ] Backup screen recording of the demo for the deck
+- [x] Proposal feedback in the deck: TeleRAG design figure (slide 2), related work (slide 3), our pipeline diagram (slide 5), core vs extras (slide 6); 13 slides, notes 490 s
 
 # Paper (Fri 2026-12-11, IEEE double-column PDF + GitHub link)
 - [x] IEEE LaTeX from REPORT.md: paper/main.pdf, 6 pages, Table I checked against summary.csv (90 cells)
+- [ ] Proposal feedback in the paper: related work subsection on prefetching and caching (refs in refs.bib), pipeline diagram figure, core vs extras sentence
 - [x] GitHub remote: github.com/christopher-igweze/telerag-lookahead, public
