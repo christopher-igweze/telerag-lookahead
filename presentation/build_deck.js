@@ -14,8 +14,9 @@ const pptxgen = require("pptxgenjs");
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(__dirname, "Smarter_Prediction_Lookahead_Retrieval.pptx");
 const FIG1 = path.join(__dirname, "assets", "fig1_hyde.png");
+const TELERAG_FIG = path.join(__dirname, "assets", "telerag_design.png");
 const DEMO_REPLAY = path.join(ROOT, "results", "demo", "demo_replay.txt");
-// Title slide and speaker notes; edit here. Speaker 1 has slides 1 to 4, Speaker 2 slides 5 to 8, Speaker 3 the demo to the end.
+// Title slide and speaker notes; edit here. Speaker 1 has slides 1 to 5, Speaker 2 slides 6 to 9, Speaker 3 the demo to the end.
 const PRESENTERS = ["Victor Obichukwuka Anayo", "Ifeanyi Igweze", "Benjamin Ufedo Adegbe"];
 const COURSE = "COSC 5606 Database Management Systems", SCHOOL = "Algoma University", INSTRUCTOR = "Md Al Maruf";
 const DATE = "Friday, December 4, 2026", GROUP = "Group 13";
@@ -146,40 +147,53 @@ pres.addSection({ title: "Introduction" });
   text(s, `${GROUP}   |   ${DATE}`, { x: M, y: 5.7, w: CW, h: 0.4, fontFace: MONO, fontSize: 16, color: STONE });
 }
 
-// 2. Problem
+// 2. Problem: TeleRAG's own design figure (Apache 2.0, ext/TeleRAG/assets/design.svg rendered at 3x)
 {
-  const s = slide("Content", "Introduction", "TeleRAG prefetches while the LLM is still rewriting", 60,
-    "Many RAG pipelines first ask the LLM to rewrite the question: HyDE writes a fake answer passage, SubQuestion " +
-    "splits the question, Iter-RetGen adds the previous answer. Only then do we search. " +
-    "The index is big: 21 million passages, about 60 GiB, split into 4,096 clusters. A GPU only has room for a slice of it. " +
-    "TeleRAG's trick: while the LLM is busy writing, copy clusters to the GPU in the background. It doesn't know " +
-    "the final query yet, so it ranks clusters by the original question and fills the budget nearest first. " +
-    "When the rewritten query is ready, clusters already on the GPU are hits; the rest go to the slower CPU path. " +
-    "So the whole game is how well we guess the final query's clusters from the original question.");
-  const y1 = 1.85, y2 = 3.15, bh = 0.95;
-  frame(s, M, 2.45, 2.2, bh);
-  text(s, [{ text: "q-in", options: { bold: true, breakLine: true } }, { text: "the user's question", options: { fontSize: 16 } }],
-    { x: M + 0.15, y: 2.45, w: 1.9, h: bh, valign: "middle", fontSize: 20 });
-  frame(s, 3.5, y1, 5.4, bh);
-  text(s, [{ text: "LLM rewrites q-in into q-out", options: { bold: true, breakLine: true } },
-    { text: "a passage (HyDE), sub-questions, or q-in + an answer", options: { fontSize: 16 } }],
-  { x: 3.65, y: y1, w: 5.1, h: bh, valign: "middle", fontSize: 20 });
-  frame(s, 3.5, y2, 5.4, bh, RUST);
-  text(s, [{ text: "Meanwhile: copy clusters to GPU", options: { bold: true, breakLine: true } },
-    { text: "ranked by q-in, nearest first, until the budget is full", options: { fontSize: 16 } }],
-  { x: 3.65, y: y2, w: 5.1, h: bh, valign: "middle", fontSize: 20 });
-  frame(s, 9.5, y1, W - M - 9.5, y2 + bh - y1);
-  text(s, [{ text: "Search with q-out", options: { bold: true, breakLine: true } },
-    { text: "clusters already on the GPU are hits; the rest fall back to the CPU", options: { fontSize: 16 } }],
-  { x: 9.65, y: y1, w: W - M - 9.8, h: y2 + bh - y1, valign: "middle", fontSize: 20 });
-  arrow(s, M + 2.2, 2.92, 0.7, -0.6); arrow(s, M + 2.2, 2.92, 0.7, 0.7);
-  arrow(s, 8.9, y1 + bh / 2, 0.6, 0); arrow(s, 8.9, y2 + bh / 2, 0.6, 0);
-  rule(s, 4.6);
-  text(s, "GPU memory is small: the index is 60 GiB, a prefetch budget is 1.25 to 10 GiB.", { x: M, y: 4.85, w: CW, h: 0.45 });
-  text(s, "The bet: q-in's nearest clusters are also q-out's. The better that guess, the more hits.", { x: M, y: 5.5, w: CW, h: 0.45 });
+  const s = slide("Content", "Introduction", "TeleRAG prefetches while the LLM is still rewriting", 50,
+    "This is TeleRAG's own design figure. Many RAG pipelines first ask the LLM to rewrite the question: HyDE writes a fake " +
+    "answer passage, SubQuestion splits it, Iter-RetGen adds the previous answer. The index is 60 GiB in 4,096 clusters, and the GPU " +
+    "has room for a slice. Step 2: while the LLM writes, TeleRAG predicts which clusters the final query will need, ranking them by " +
+    "the original question, and prefetches them to the GPU. Step 3: when the rewritten query is ready, clusters already on the GPU " +
+    "are searched there; missed ones are searched on the slower CPU. So the whole game is the prediction in step 2.");
+  const iw = CW, ih = iw * 1005 / 2631;
+  s.addImage({ path: TELERAG_FIG, x: M, y: 1.45, w: iw, h: ih,
+    altText: "TeleRAG design: query, identify and predict clusters, prefetch them to the GPU during pre-retrieval generation, then search on GPU and CPU" });
+  text(s, "Figure from TeleRAG (Lin et al., arXiv 2502.20969), github.com/uw-syfi/TeleRAG, Apache 2.0.",
+    { x: M, y: 1.45 + ih + 0.08, w: CW, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
+  text(s, [{ text: "Our study changes one box: ", options: { bold: true, color: RUST } },
+    { text: "the prediction in step 2, labelled Identify & Predict." }],
+  { x: M, y: 6.35, w: CW, h: 0.4, fontSize: 20 });
 }
 
-// 3. Headroom
+// 3. Related work: other prefetching and caching methods (sources in paper/refs.bib)
+{
+  const s = slide("Content", "Introduction", "Other prefetching and caching methods", 35,
+    "TeleRAG is not the only system that moves data closer before it is needed. Belady's optimal cache evicts what is needed furthest " +
+    "in the future; it needs the future, which is exactly what our oracles are. Database buffer pools like LRU-K keep pages that were " +
+    "used recently, but only react after a first use. Learned prefetchers predict the next memory addresses from long histories. " +
+    "Rummy streams the same IVF clusters to the GPU, but only once the real query is known. RAGCache and PipeRAG speed up RAG by " +
+    "caching the LLM's document states or running retrieval alongside generation. RaLMSpec guesses search results and must roll back " +
+    "wrong guesses. TeleRAG guesses which clusters to move, and a wrong guess only costs a slower CPU search. Nobody measured how good that guess can get.");
+  const H = { bold: true, fontSize: 16, color: STONE, fontFace: MONO };
+  const R = (w, v) => [cell(w, { fontFace: MONO, bold: true, fontSize: 16 }), cell(v, { fontSize: 16 })];
+  const data = [
+    [cell("Work", H), cell("What it caches or prefetches, and how TeleRAG differs", H)],
+    R("Belady 1966, optimal cache", "Evicts what is needed furthest in the future. Needs the future: our oracles play this role."),
+    R("LRU-K, SIGMOD 1993", "Database buffer pool keeps recently reused pages. Reacts after a use; TeleRAG fetches before first use."),
+    R("Hashemi et al., ICML 2018", "Learns past memory access patterns to prefetch. TeleRAG predicts from the question's meaning."),
+    R("Rummy, NSDI 2024", "Streams IVF clusters to the GPU behind other queries' search, once the real query is known."),
+    R("RAGCache 2026, PipeRAG 2025", "Cache document KV states, or overlap retrieval with generation: speed up steps around search."),
+    R("RaLMSpec, ICML 2024", "Guesses search results from a local cache, then verifies and rolls back. TeleRAG's misses fall back to CPU."),
+  ];
+  s.addTable(data, { x: M, y: 1.5, w: CW, colW: [3.6, CW - 3.6], rowH: 0.56, fontFace: SANS, fontSize: 16, color: INK,
+    valign: "middle", margin: [0, 0.12, 0, 0.12], border: { type: "solid", pt: 0.5, color: STONE } });
+  text(s, [{ text: "The gap: ", options: { bold: true, color: RUST } },
+    { text: "TeleRAG prefetches by guessing. Nobody measured how good the guess can get." }],
+  { x: M, y: 5.75, w: CW, h: 0.45, fontSize: 20 });
+  text(s, "Full references: paper/refs.bib in our repo.", { x: M, y: 6.35, w: CW, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
+}
+
+// 4. Headroom
 {
   const a1 = HIT("hyde", "A1"), orc = HIT("hyde", "A2a");
   const s = slide("Content", "Introduction", "Small budgets leave a large gap to the oracle", 50,
@@ -205,38 +219,44 @@ pres.addSection({ title: "Introduction" });
   { x: M, y: 5.0, w: CW, h: 1.2, fontSize: 26 });
 }
 
-// 4. Setup
+// 5. Setup: our own pipeline diagram, same four stages as TeleRAG, prediction swapped, GPU simulated
 pres.addSection({ title: "Method" });
 {
-  const s = slide("Content", "Method", "Setup: TeleRAG's own index, a new LLM", 55,
-    "We used TeleRAG's own published index: the exact IVF4096 centroids and cluster sizes, 21 million Wikipedia passages, " +
-    "60 GiB, with the Contriever encoder they use. Same 1,024 questions per dataset that TeleRAG logged, from NQ, HotpotQA and TriviaQA. " +
-    "TeleRAG used GPT-3.5; we ran Llama 3.2 3B locally and logged every generation token by token, 12,288 generations in total, " +
-    "so we can replay what was known at every point of the stream. Four pipelines: HyDE, SubQuestion, Iter-RetGen, and Self-RAG " +
-    "as a control where the query never changes. Five budgets from 1.25 to 10 GiB, three train/test splits. " +
-    "To be clear: this is a simulation. We compute which clusters would be on the GPU when the query is ready. " +
-    "We did not time real transfers or search. The whole run took 10 hours 41 minutes on an Apple M4 with 16 GiB.");
-  const stats = [
-    ["21M", "passages in TeleRAG's IVF4096 index (60.1\u00A0GiB), Contriever encoder"],
-    ["3,072", "questions: TeleRAG's 1,024 each from NQ, HotpotQA, TriviaQA"],
-    ["12,288", "Llama 3.2 3B generations, streamed token by token"],
-    ["5 x 3", "budgets from 1.25 to 10\u00A0GiB, 3 train/test splits"],
-  ];
-  const cw = CW / 4;
-  stats.forEach(([n, l], i) => {
-    const x = M + i * cw;
-    text(s, n, { x, y: 1.75, w: cw - 0.35, h: 0.8, fontSize: 44, bold: true });
-    text(s, l, { x, y: 2.65, w: cw - 0.35, h: 1.3, fontSize: 18 });
-  });
-  rule(s, 4.25);
-  text(s, "Pipelines: HyDE, SubQuestion, Iter-RetGen, and Self-RAG as a control (q-out = q-in).", { x: M, y: 4.5, w: CW, h: 0.45 });
+  const s = slide("Content", "Method", "Our study: the same pipeline, simulated", 45,
+    "This is our version of TeleRAG's pipeline, with the same four stages. The query is one of TeleRAG's own 1,024 questions per dataset " +
+    "from NQ, HotpotQA and TriviaQA. The rewrite comes from Llama 3.2 3B running locally, logged token by token, 12,288 generations, " +
+    "so we can replay what was known at every point of the stream. Prediction is the only box we change: TeleRAG's A1 against our " +
+    "predictors A3 to Best. The GPU copy is simulated on TeleRAG's own 60 GiB index: we compute which clusters fit the budget. " +
+    "Search scores the hit rate against q-out's top 256 clusters and compares it with an oracle that knows q-out. " +
+    "We did not time real transfers. The whole run took 10 hours 41 minutes on an Apple M4.");
+  const SL = (t) => ({ text: t, options: { fontFace: MONO, bold: true, fontSize: 14, color: STONE, charSpacing: 1, breakLine: true } });
+  const D = (t, o = {}) => ({ text: t, options: { fontSize: 15, ...o } });
+  const T = (t) => ({ text: t, options: { bold: true, fontSize: 19, breakLine: true } });
+  const yT = 1.6, hT = 0.95, yB = 3.15, hB = 1.45, gap = 0.4;
+  const xQ = M, wQ = 2.2, xP = xQ + wQ + gap, wP = 2.95, xG = xP + wP + gap, wG = 2.95, xS = xG + wG + gap, wS = W - M - xS;
+  const box = (x, y, w, h, runs, line) => { frame(s, x, y, w, h, line); text(s, runs, { x: x + 0.15, y, w: w - 0.3, h, valign: "middle" }); };
+  box(xQ, yT, wQ, yB + hB - yT, [SL("QUERY"), T("q-in"), D("3,072 questions: NQ, HotpotQA, TriviaQA")]);
+  box(xP, yT, W - M - xP, hT, [SL("LLM REWRITE"), T("Llama 3.2 3B rewrites q-in into q-out"),
+    D("HyDE, SubQuestion, Iter-RetGen, Self-RAG; every token logged (12,288 generations)")]);
+  box(xP, yB, wP, hB, [SL("PREDICTION"), T("A1 (TeleRAG) or A3 to Best"), D("ranks the 4,096 clusters")], RUST);
+  box(xG, yB, wG, hB, [SL("GPU COPY (SIMULATED)"), T("fill budget B"), D("1.25 to 10 GiB of TeleRAG's 60 GiB IVF index")]);
+  box(xS, yB, wS, hB, [SL("SEARCH"), T("q-out's top 256"), D("hit if already cached; compared with an oracle")]);
+  text(s, "WHAT WE CHANGE", { x: xP, y: yB + hB + 0.08, w: wP, h: 0.3, fontFace: MONO, fontSize: 13, bold: true, color: RUST });
+  arrow(s, xQ + wQ, yT + hT / 2, gap, 0); arrow(s, xQ + wQ, yB + hB / 2, gap, 0);
+  arrow(s, xP + wP, yB + hB / 2, gap, 0); arrow(s, xG + wG, yB + hB / 2, gap, 0);
+  arrow(s, xP + 0.5, yT + hT, 0, yB - yT - hT); arrow(s, xS + 0.5, yT + hT, 0, yB - yT - hT);
+  const lbl = { fontFace: MONO, fontSize: 12, color: STONE, valign: "middle" };
+  text(s, "partial rewrite every 4 tokens", { x: xP + 0.65, y: yT + hT, w: 3.6, h: yB - yT - hT, ...lbl });
+  text(s, "finished q-out", { x: xS + 0.65, y: yT + hT, w: 2.2, h: yB - yT - hT, ...lbl });
+  rule(s, 5.25);
   text(s, [{ text: "Simulation only: ", options: { bold: true, color: RUST } },
-    { text: "hits are computed from which clusters are cached when q-out is ready. No GPU transfer or search is timed." }],
-  { x: M, y: 5.15, w: CW, h: 0.8 });
-  text(s, "Apple M4, 16 GiB. Full run: 10 h 41 min.", { x: M, y: 6.1, w: CW, h: 0.35, fontFace: MONO, fontSize: 14, color: STONE });
+    { text: "hits come from which clusters are cached when q-out is ready. No GPU transfer or search is timed." }],
+  { x: M, y: 5.45, w: CW, h: 0.75 });
+  text(s, "TeleRAG's index: 21M passages, IVF4096, Contriever. 5 budgets x 3 train/test splits. Apple M4, 16 GiB: 10 h 41 min.",
+    { x: M, y: 6.3, w: CW, h: 0.35, fontFace: MONO, fontSize: 13, color: STONE });
 }
 
-// 5. Predictors
+// 6. Predictors
 speaker = 2;
 {
   const s = slide("Content", "Method", "What each predictor uses to pick clusters", 55,
@@ -245,29 +265,36 @@ speaker = 2;
     "A3 re-ranks every 4 tokens using the partial rewrite. A4 is size-aware: it learns how likely each rank position is " +
     "to be hit and divides by cluster size, so small likely clusters go first. A5 adds popularity, A6 learns how queries " +
     "drift from the question, A7 gives longer rewrites a bigger budget. Best combines A3, A6 and A4, and uses A7 if training prefers it. " +
-    "Anything learned is fit on the train half and scored on the test half.");
-  const H = { bold: true, fontSize: 20, color: STONE, fontFace: MONO };
+    "Anything learned is fit on the train half and scored on the test half. " +
+    "Our proposal feedback asked for a smaller core experiment with the rest as extras. The core is the headroom, A1 against the oracles, " +
+    "plus streaming and size awareness. Popularity, drift, per-question budgets and their combination are the extras. " +
+    "Because the simulation runs on a laptop, we ran the core and every extra.");
+  const H = { bold: true, fontSize: 18, color: STONE, fontFace: MONO };
+  const C = (t) => cell(t, { fontFace: MONO, fontSize: 16, bold: t === "core", color: t === "core" ? RUST : STONE });
   const P = (t, o = {}) => cell(t, { fontFace: MONO, bold: true, ...o });
   const data = [
-    [cell("Predictor", H), cell("Ranks clusters by", H)],
-    [P("A1  TeleRAG"), cell("q-in's nearest clusters, nearest first (the baseline)")],
-    [P("A2a, A2b  oracles"), cell("the finished q-out: best cluster count / byte coverage (upper bounds)")],
-    [P("A3  streaming"), cell("re-ranking every 4 tokens from the partial rewrite")],
-    [P("A4  size-aware"), cell("learned hit chance per byte, so small likely clusters go first")],
-    [P("A5  popularity"), cell("A1 plus how often a cluster was a target in training")],
-    [P("A6  drift"), cell("a predicted q-out: q-in plus a learned drift (ridge regression)")],
-    [P("A7  per-question"), cell("A1, budget scaled by predicted rewrite length (mean kept at B)")],
-    [P("Best", { color: RUST }), cell("A3's schedule on A6's drift, ranked as A4; A7 if training prefers it", { color: RUST })],
+    [cell("Predictor", H), cell("Ranks clusters by", H), cell("Scope", H)],
+    [P("A1  TeleRAG"), cell("q-in's nearest clusters, nearest first"), C("baseline")],
+    [P("A2a, A2b  oracles"), cell("the finished q-out: most clusters / most bytes"), C("bound")],
+    [P("A3  streaming"), cell("re-ranking every 4 tokens from the partial rewrite"), C("core")],
+    [P("A4  size-aware"), cell("learned hit chance per byte: small likely clusters first"), C("core")],
+    [P("A5  popularity"), cell("A1 plus how often a cluster was a target in training"), C("extra")],
+    [P("A6  drift"), cell("a predicted q-out: q-in plus a learned drift (ridge)"), C("extra")],
+    [P("A7  per-question"), cell("A1, budget scaled by predicted rewrite length"), C("extra")],
+    [P("Best", { color: RUST }), cell("A3's schedule on A6's drift, ranked as A4; A7 if it helps", { color: RUST }), C("extra")],
   ];
-  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [3.4, CW - 3.4], rowH: 0.5, fontFace: SANS, fontSize: 20, color: INK,
+  s.addTable(data, { x: M, y: 1.55, w: CW, colW: [3.2, CW - 4.6, 1.4], rowH: 0.5, fontFace: SANS, fontSize: 18, color: INK,
     valign: "middle", margin: [0, 0.12, 0, 0.12], border: { type: "solid", pt: 0.5, color: STONE } });
+  text(s, [{ text: "Core experiment: ", options: { bold: true, color: RUST } },
+    { text: "headroom, A3, A4. Extras: A5 to A7 and Best. We ran all of it." }],
+  { x: M, y: 6.15, w: CW, h: 0.4, fontSize: 20 });
   text(s, "A4 to A7 and Best are fit on the train half of each split and scored on the test half.",
-    { x: M, y: 6.3, w: CW, h: 0.35, fontFace: MONO, fontSize: 14, color: STONE });
+    { x: M, y: 6.6, w: CW, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
 }
 
-// 6. Reproduction check
+// 7. Reproduction check
 {
-  const s = slide("Content", "Method", "Check: the code reproduces TeleRAG's tables", 40,
+  const s = slide("Content", "Method", "Check: the code reproduces TeleRAG's tables", 35,
     "Before trusting any new number, we checked that our simulator reproduces the paper from TeleRAG's own GPT-3.5 logs. " +
     "Table 3 hit rates for HyDE, SubQuestion and Self-RAG match exactly, and the Table 1 overlaps match to within 0.2 points. " +
     "The one miss is Iter-RetGen in Table 3: 50.6 against 45.1. The paper gives no formula for multi-round hit rate; the repo's rule " +
@@ -293,7 +320,7 @@ speaker = 2;
     { x: M, y: 6.1, w: CW, h: 0.45, fontSize: 20 });
 }
 
-// 7. Main result
+// 8. Main result
 pres.addSection({ title: "Results" });
 {
   const s = slide("Content", "Results", "Best closes 65 to 80% of the gap at 1.25 GiB", 60,
@@ -319,7 +346,7 @@ pres.addSection({ title: "Results" });
   text(s, "Holds on every dataset; 95% intervals within plus or minus 2.5 points.", { x: rx, y: 6.05, w: rw, h: 0.65, fontSize: 16 });
 }
 
-// 8. What drives it
+// 9. What drives it
 {
   const s = slide("Content", "Results", "Size awareness and streaming do the work", 60,
     "Which ingredient matters? This table is the share of the gap each predictor closes on its own at 1.25 GiB. " +
@@ -353,7 +380,7 @@ pres.addSection({ title: "Results" });
   { x: rx, y: 4.45, w: rw, h: 1.5, fontSize: 20 });
 }
 
-// 9. Live demo
+// 10. Live demo
 speaker = 3;
 pres.addSection({ title: "Demo" });
 {
@@ -377,7 +404,7 @@ pres.addSection({ title: "Demo" });
   ], { x: M, y: 4.1, w: lw, h: 2.2, fontSize: 20, color: PAPER, paraSpaceAfter: 10 });
 }
 
-// 10. Backup: demo replay excerpt, only once the demo has written one
+// 11. Backup: demo replay excerpt, only once the demo has written one
 if (fs.existsSync(DEMO_REPLAY)) {
   const lines = fs.readFileSync(DEMO_REPLAY, "utf8").trimEnd().split("\n");
   const q = lines.findIndex((l) => l.startsWith("Question"));
@@ -394,7 +421,7 @@ if (fs.existsSync(DEMO_REPLAY)) {
   text(s, "Excerpt from results/demo/demo_replay.txt (python src/demo.py)", { x: M, y: 6.5, w: CW, h: 0.3, fontFace: MONO, fontSize: 12, color: STONE });
 }
 
-// 11. Limitations
+// 12. Limitations
 pres.addSection({ title: "Wrap-up" });
 {
   const s = slide("Content", "Wrap-up", "Limitations", 45,
@@ -422,7 +449,7 @@ pres.addSection({ title: "Wrap-up" });
   rule(s, y0 + items.length * rh, M, CW, STONE);
 }
 
-// 12. Takeaways
+// 13. Takeaways
 {
   const s = slide("Content", "Wrap-up", "Takeaways", 35,
     "Three things to remember. There is real headroom: at 1.25 GiB an oracle nearly doubles TeleRAG's hit rate on HyDE. " +
