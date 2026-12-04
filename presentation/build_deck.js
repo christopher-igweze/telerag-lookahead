@@ -299,7 +299,7 @@ function pair(acc, r, i) {
 {
   const s = slide("Check: our code reproduces TeleRAG's results", 1, 25,
     "Before trusting our own numbers, we checked that our code gives the same results as the TeleRAG paper on TeleRAG's own data. " +
-    "Three of the four hit rates match exactly, and six word-overlap figures match to within 0.2 points. The one difference is Iter-RetGen: " +
+    "Three of the four hit rates match exactly, and six figures on how much the question and the rewrite share the same clusters match to within 0.2 points. The one difference is Iter-RetGen: " +
     "50.6 against 45.1. The paper never says how it averages over several search rounds; TeleRAG's own code gives 50.6.");
   const N = (t, o = {}) => cell(t, { align: "right", ...o });
   const miss = { color: RUST, bold: true };

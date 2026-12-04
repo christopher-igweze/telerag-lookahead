@@ -66,7 +66,7 @@ This is our own version of the pipeline. A question goes in, the AI rewrites it,
 
 **Ifeanyi**, about 25 seconds
 
-Before trusting our own numbers, we checked that our code gives the same results as the TeleRAG paper on TeleRAG's own data. Three of the four hit rates match exactly, and six word-overlap figures match to within 0.2 points. The one difference is Iter-RetGen: 50.6 against 45.1. The paper never says how it averages over several search rounds; TeleRAG's own code gives 50.6.
+Before trusting our own numbers, we checked that our code gives the same results as the TeleRAG paper on TeleRAG's own data. Three of the four hit rates match exactly, and six figures on how much the question and the rewrite share the same clusters match to within 0.2 points. The one difference is Iter-RetGen: 50.6 against 45.1. The paper never says how it averages over several search rounds; TeleRAG's own code gives 50.6.
 
 ## Slide 10: Results: smarter guessing closes most of the gap
 
