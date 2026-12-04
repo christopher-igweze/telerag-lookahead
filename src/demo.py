@@ -15,6 +15,12 @@ import time
 from contextlib import redirect_stdout
 from functools import lru_cache
 
+# `python src/demo.py` with a Python that lacks the project's packages: rerun under the project's .venv
+_VENV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.venv')
+_VENV_PY = os.path.join(_VENV, 'bin', 'python')  # a symlink to the base Python, so compare prefixes, not this path
+if os.path.exists(_VENV_PY) and os.path.realpath(sys.prefix) != os.path.realpath(_VENV):
+    os.execv(_VENV_PY, [_VENV_PY, os.path.abspath(__file__), *sys.argv[1:]])
+
 import numpy as np
 import pandas as pd
 
