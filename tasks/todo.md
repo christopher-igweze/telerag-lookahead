@@ -29,3 +29,15 @@
 - [x] IEEE LaTeX from REPORT.md: paper/main.pdf, 6 pages, Table I checked against summary.csv (90 cells)
 - [ ] Proposal feedback in the paper: related work subsection on prefetching and caching (refs in refs.bib), pipeline diagram figure, core vs extras sentence
 - [x] GitHub remote: github.com/christopher-igweze/telerag-lookahead, public
+
+# Final submission (Fri 2026-12-11): lecturer feedback, add a TeleRAG comparison on speed and cost
+- [x] Stage 10 `src/s10_compare.py`: results/telerag_comparison.csv and telerag_overhead.csv (nprobe 256)
+- [x] Paper Section VI "Comparison with TeleRAG: Speed and Cost", Tables III and IV, no-GPU paragraph; email removed; 7 pages
+- [x] REPORT.md comparison section and stronger no-GPU limitation
+- [x] Slide 12 head to head with TeleRAG; limitations card names the missing GPU
+- [x] `submission/` folder: paper PDF, slides, code zip from git archive, README.txt; pushed to origin/main
+
+## Review (2026-12-11)
+- Best beats TeleRAG on hit rate at every budget, but on estimated scan time it is within 3.6 ms and slightly slower in five of six cells at 1.25 and 2.5 GiB; at 7 GiB it cuts HyDE from 8.5 to 2.7 ms.
+- Cost: about 41 extra encoder calls per HyDE question (0.48 s GPU time inside a 4.8 s window); same GPU memory.
+- No GPU: no speedup can be claimed; the paper says so in Section VI and in Limitations.
