@@ -593,10 +593,10 @@ function writeScript() {
   const JSZip = require("jszip");
   const zip = await JSZip.loadAsync(fs.readFileSync(OUT));
   const master = "ppt/slideMasters/slideMaster1.xml";
-  zip.file(master, (await zip.file(master).async("string")).replace(/char="–"/g, 'char="-"'), { createFolders: false });
+  zip.file(master, (await zip.file(master).async("string")).replace(/char="\u2013"/g, 'char="-"'), { createFolders: false });
   fs.writeFileSync(OUT, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
   for (const name of Object.keys(zip.files)) {
-    if (/[–—]/.test(await zip.file(name)?.async("string") ?? "")) throw new Error(`long dash left in ${name}`);
+    if (/[\u2013\u2014]/.test(await zip.file(name)?.async("string") ?? "")) throw new Error(`long dash left in ${name}`);
   }
   writeScript();
   console.log(`wrote ${OUT}; ${page} main slides, notes total ${totalSeconds} s (${(totalSeconds / 60).toFixed(1)} min) excluding the demo`);
