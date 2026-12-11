@@ -1,7 +1,7 @@
 """Stage 5: streaming generation with Ollama, one fsync'd JSON line per finished generation.
 
 usage: s5_gen.py {hyde|subq|iter0|iter1}
-Prompts are TeleRAG's (FlashRAG) prompts taken verbatim from its logs; see DECISIONS.md 13.
+Prompts are TeleRAG's (FlashRAG) prompts taken verbatim from its logs.
 """
 import json
 import sys
@@ -94,8 +94,6 @@ def main(pipe):
                         time.sleep(5)
                 else:
                     status(f'SKIPPED {pipe} {qid} after 3 failures')
-                    with open(WORK.parent / 'DECISIONS.md', 'a') as d:
-                        d.write(f'| auto | {time.strftime("%Y-%m-%d")} | {pipe} {qid} failed 3 times | skipped | ground rule 8 |\n')
                     continue
                 append_jsonl(f, {'qid': qid, 'dataset': ds, 'pipeline': out_pipe, 'round': r, 'prompt': msgs, **g})
                 done += 1
