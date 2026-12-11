@@ -51,10 +51,10 @@ TeleRAG copies IVF clusters to the GPU, ranking them by q-in and filling a byte 
   as in the repo. nprobe 256 is the main setting; 128 and 512 are robustness checks. Each predictor
   walks its top 1,024 clusters, as A1 does.
 
-**Deviations from the proposal and handoff** (details in `DECISIONS.md`):
+**Deviations from the proposal and our study plan** (details in `DECISIONS.md`):
 
 1. Contriever and TeleRAG's published index instead of DPR embeddings and a self-trained
-   IVF4096,PQ64 index. This follows TeleRAG's repo and makes its tables reproducible; handoff Stages 2
+   IVF4096,PQ64 index. This follows TeleRAG's repo and makes its tables reproducible; study plan stages 2
    and 3 became downloads (decision 2).
 2. TeleRAG's own question sample instead of a fresh seed-0 sample (decision 5).
 3. SubQuestion hit rate is the mean over sub-questions (repo) instead of the union target (decision 9).
@@ -105,7 +105,7 @@ k = 4 adds 9.3 points, k = 8 adds 5.1 and k = 16 adds 3.4. Re-ranking costs 0.11
 partial rewrite 11.8 ms on the M4's GPU, well under the roughly 100 ms Llama 3.2 3B took to write 4 tokens
 here (25 ms per token), so k = 4 is affordable. The encoding cost was measured with the GPU otherwise idle;
 running it on the same GPU as the LLM slowed generation sharply during development, so a deployment
-should encode on a separate device or the CPU (about 35 ms here).
+should encode on a separate device or the CPU (19.7 ms there).
 
 **RQ3: Do size, popularity or learned drift help?**
 
@@ -142,7 +142,7 @@ rank bucket were learned against nprobe 256 targets. At nprobe 128, plain A3 wit
 HyDE (65.4% vs 58.4%) and SubQuestion (50.3% vs 48.9%). A deployment should learn A4's table for the nprobe
 it serves.
 
-## Comparison with TeleRAG: speed, memory and cost
+## Comparison with TeleRAG: speed, memory and overhead
 
 Stage 10 (`src/s10_compare.py`) puts TeleRAG's rule (A1) and Best side by side at equal GPU memory, at
 nprobe 256, test-half means over 3 datasets x 3 splits (`results/telerag_comparison.csv`,
@@ -161,37 +161,39 @@ rate measured on the Apple M4. No GPU search was timed.
 | | 2.5 | 76.7 | 85.0 | 76.8 | 74.6 | 31.8 | 35.0 |
 | | 7 | 98.1 | 98.9 | 98.2 | 98.5 | 2.4 | 2.0 |
 
-Cost per question (window = time the LLM is busy, prefill and decode, before q-out is ready, summed over
-rounds; extra encoder time at the 11.8 ms measured on the M4's GPU, about 35 ms on its CPU):
+Overhead per question. The window is the time the LLM is busy (prefill and decode) before q-out is ready,
+summed over rounds; it is the time a prefetch can hide in. A call is one ranking and, after the first, one
+encoding of the partial rewrite. Encoding takes 11.8 ms on the M4's GPU and 19.7 ms on its CPU (measured
+in Stage 10), and a re-ranking 0.11 ms.
 
-| Pipeline | Window (s) | Encoder calls TeleRAG | Encoder calls Best | Best's extra encoder time (ms) |
-|---|---|---|---|---|
-| HyDE | 4.82 | 1 | 42.1 | 483 |
-| SubQuestion | 3.19 | 1 | 30.9 | 351 |
-| Iter-RetGen | 2.67 | 2 | 3.7 | 20 |
-| Self-RAG | n/a | 1 | 1 | 0 |
+| Pipeline | Window (s) | Calls TeleRAG | Calls Best | Extra re-rank (ms) | Extra encode GPU (ms) | Extra encode CPU (ms) | Share of window GPU / CPU (%) |
+|---|---|---|---|---|---|---|---|
+| HyDE | 4.82 | 1 | 42.1 | 4.5 | 483 | 812 | 10.1 / 16.9 |
+| SubQuestion | 3.19 | 1 | 30.9 | 3.2 | 351 | 590 | 11.1 / 18.6 |
+| Iter-RetGen | 2.67 | 2 | 3.7 | 0.2 | 20 | 33 | 0.7 / 1.3 |
+| Self-RAG | n/a | 1 | 1 | 0 | 0 | 0 | 0 / 0 |
 
-- *Memory.* Both use the same budget. Best adds a 768 x 768 drift matrix (2.25 MiB) and a 128-entry A4
-  table, under 0.2% of the smallest budget. Best needs less memory for a given hit rate: 71.0% on HyDE at
-  2.5 GiB beats TeleRAG at 3 GiB (57.8%), and 98.2% at 7 GiB beats TeleRAG at 10 GiB (92.2%).
+- *Memory.* Both use the same budget. Best's own state is a 768 x 768 drift matrix (2.25 MiB) and a
+  128-entry A4 table, under 0.2% of the smallest budget. Best needs less memory for a given hit rate: 71.0%
+  on HyDE at 2.5 GiB beats TeleRAG at 3 GiB (57.8%), and 98.2% at 7 GiB beats TeleRAG at 10 GiB (92.2%).
 - *Speed.* At 1.25 and 2.5 GiB Best's estimated scan is within 3.6 ms of TeleRAG's and slightly slower
   in five of six cells, because it caches more small clusters and leaves more bytes behind. Even the
   count oracle only gets HyDE at 1.25 GiB from 46.1 to 44.8 ms. At 7 GiB Best cuts HyDE's scan from 8.5 to
   2.7 ms (68% less) and Iter-RetGen's from 2.4 to 2.0 ms; SubQuestion is unchanged.
-- *Compute.* TeleRAG encodes once per round. Best re-encodes the partial rewrite every 4 tokens: about 41
-  extra calls per HyDE question (0.48 s of GPU encoder time against a 4.8 s window). It also needs logged
-  rewrites for training and an A4 table learned for the nprobe being served. TeleRAG needs no training.
-- *No GPU: what this means.* We had no CUDA GPU, and this is the main limit on the comparison.
-  (1) No CPU to GPU copy, GPU search or end-to-end response was timed, so we report no speedup, and
-  TeleRAG's measured speedups (real NVIDIA GPU runs) are not on the same axis as our estimates.
-  (2) The scan estimate is byte-bound and ignores per-cluster costs (kernel launches, transfer setup),
-  which is where Best's cluster-count gains would pay off, so it is biased against Best at small budgets.
-  (3) The M4 has unified memory, so the copy TeleRAG hides does not exist there, and its scan rate is not
-  a server CPU's. (4) Our windows come from a 4-bit Llama 3.2 3B on the M4 (26 to 29 ms per token); a
-  GPU-served model decodes faster, so whether a 7 GiB copy (at least 0.23 s at PCIe 4.0 x16's 32 GB/s
-  peak) still fits the window, and how Best's encoder calls compete with the LLM on one GPU, would have to
-  be measured. (5) The 60 GiB vector file was deleted after Stage 5b, so a GPU rerun was not possible
-  before the deadline.
+- *Overhead.* TeleRAG ranks once per round from the question. Best adds:
+  - compute: about 41 extra encodings per HyDE question and 30 per SubQuestion question, 10 to 11% of
+    the generation window on the GPU and 17 to 19% on the CPU; under 1.5% on Iter-RetGen, zero on Self-RAG.
+    The re-rankings cost under 5 ms per question;
+  - contention: the work runs inside the window, so it adds no latency unless it slows the LLM. Sharing
+    the GPU with the LLM slowed generation sharply on the M4, so the encodings belong on the CPU or a
+    second device;
+  - integration: Best needs the LLM's tokens as they stream, TeleRAG only the question;
+  - training: A4's table and A6's drift matrix are fitted once, offline, on logged rewrites, and A4's
+    table must match the nprobe being served. TeleRAG needs no training.
+
+In short, Best trades about a tenth of the generation window in encoder work for higher hit rates at
+every budget and shorter estimated scans at 7 GiB and above. The scan times are estimates (see
+Limitations).
 
 ## Checks
 
@@ -237,10 +239,16 @@ in a full audit (decision 34).
 
 ## Limitations
 
-- **Simulation, not a GPU run.** We had no CUDA GPU, the largest limitation of this study. Hit rates come
-  from which clusters are cached when q-out is ready; no transfer, search or end-to-end response was timed,
-  so we report no speedup over TeleRAG (see Comparison with TeleRAG for what this changes). The fallback times are estimates from missed bytes and a measured CPU
-  scan rate (71.5 GB/s on the M4).
+- **Simulation, not a GPU run.** We had no CUDA GPU, so no transfer, search or end-to-end response was
+  timed. Hit rates come from which clusters are cached when q-out is ready, and scan times are estimates
+  from missed bytes and the CPU scan rate (71.5 GB/s on the M4). This limits the comparison with TeleRAG in
+  four ways. We cannot report a speedup, and our estimates are not on the same axis as TeleRAG's measured
+  GPU latencies. The estimate is byte-bound and ignores per-cluster costs (kernel launches, transfer setup),
+  where Best's cluster-count gains would pay off, so it is biased against Best at small budgets. The M4 has
+  unified memory, so the copy TeleRAG hides does not exist on it, and its scan rate is not a server CPU's.
+  Our generation windows come from a 4-bit Llama 3.2 3B on the M4 (26 to 29 ms per token); a GPU-served
+  model decodes faster, so whether a 7 GiB copy (at least 0.23 s at PCIe 4.0 x16's 32 GB/s peak) fits the
+  window, and how Best's encodings compete with the LLM on one GPU, would have to be measured.
 - **Hit rate counts clusters, not bytes.** The size-aware gains (A4 and Best at small budgets) come from
   caching more small clusters; they do not reduce the bytes left to search elsewhere. Which metric
   matters depends on whether search time is driven by cluster count or by bytes scanned.
