@@ -1,4 +1,4 @@
-"""Stage 0: record the machine in STATUS.md and check disk (see DECISIONS.md 2 for why 30 GB is not the bar)."""
+"""Stage 0: record the machine in STATUS.md and check there is enough free disk."""
 import platform
 import shutil
 import subprocess

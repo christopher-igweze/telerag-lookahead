@@ -1,4 +1,4 @@
-"""Stage 4: encode every q-in (the question) with Contriever. Embeddings, not probes: see DECISIONS.md 17."""
+"""Stage 4: encode every q-in (the question) with Contriever. Embeddings, not probes, so the simulator can mix q-in with partial rewrites."""
 import json
 
 import numpy as np

@@ -1,5 +1,5 @@
 """Stage 5b: exact IVF4096 FlatIP top-3 retrieval (nprobe 256) for every Iter-RetGen round-1 query
-q + " " + a0, using TeleRAG's raw vectors. One pass over clusters with checkpoints; see DECISIONS.md 11, 12."""
+q + " " + a0, using TeleRAG's raw vectors. One pass over clusters with checkpoints."""
 import csv
 import json
 import subprocess
@@ -123,7 +123,7 @@ k_id = min(gap, key=gap.get)
 assert gap[k_id] < 0.01, f'stored scores must match re-encoded passage text: {gap}'
 mine = fid + k_id  # TeleRAG / psgs numbering
 # TeleRAG's logged docs came from FlashRAG runs with a different query/index embedding (their docs sit in
-# clusters ranked up to ~1,200 for our query), so agreement is reported, not required (DECISIONS 35)
+# clusters ranked up to ~1,200 for our query), so agreement is reported, not required
 same_q = [i for i, o in enumerate(theirs) if o['retrieval_query_iter_1'] == queries[i]]
 agree = np.mean([len({int(d['id']) for d in theirs[i]['retrieval_result_iter_1']} & set(map(int, mine[i]))) / TOPK for i in same_q])
 

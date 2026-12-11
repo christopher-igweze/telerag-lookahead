@@ -239,7 +239,7 @@ def live_setup():
     import logging
     logging.getLogger('torch.distributed.elastic.multiprocessing.redirects').setLevel(logging.ERROR)  # a 140-column macOS note
     os.environ.setdefault('HF_HUB_OFFLINE', '1')
-    os.environ.setdefault('ENC_DEVICE', 'cpu')  # Contriever on the LLM's GPU slows generation (REPORT.md)
+    os.environ.setdefault('ENC_DEVICE', 'cpu')  # Contriever on the LLM's GPU slows generation
     try:
         import transformers
         transformers.utils.logging.disable_progress_bar()  # no "Loading weights" bar on the projector

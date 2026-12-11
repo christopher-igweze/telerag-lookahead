@@ -1,5 +1,5 @@
 """Turn work/sim rows into per-seed test means, picking every hyperparameter on the train half
-(train hit rate at nprobe 256, per pipeline, dataset, budget and seed; DECISIONS.md 25)."""
+(train hit rate at nprobe 256, per pipeline, dataset, budget and seed)."""
 import re
 
 import pandas as pd

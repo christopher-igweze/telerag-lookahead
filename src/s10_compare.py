@@ -2,7 +2,7 @@
 
 Reads results/summary.csv, results/costs.json and the logged generations; writes
 results/telerag_comparison.csv (per pipeline and budget) and results/telerag_overhead.csv (per pipeline).
-All times are estimates: nothing ran on a GPU (see REPORT.md, Limitations)."""
+All times are estimates: nothing ran on a GPU."""
 import json
 import os
 import time

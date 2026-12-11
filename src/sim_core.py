@@ -1,6 +1,6 @@
 """Prefetch simulation primitives shared by the reproduction (Stage 3) and the study (Stage 7).
 
-Conventions follow TeleRAG's ragacc/index.py and calculate_hit_rate.py (see DECISIONS.md 7 to 10).
+Conventions follow TeleRAG's ragacc/index.py and calculate_hit_rate.py.
 """
 import numpy as np
 

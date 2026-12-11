@@ -3,7 +3,6 @@
 Unit of work: (pipeline, dataset). Seed-independent configs (A1, oracles, A3 grid) go to
 work/sim/{pipe}_{ds}_indep.parquet; configs that learn on the train half go to
 work/sim/{pipe}_{ds}_seed{s}.parquet. Hyperparameters are picked later from train rows (Stage 9).
-See DECISIONS.md 7 to 10 and 21 to 27.
 """
 import json
 
@@ -145,7 +144,8 @@ def load_windows(pipe, ds, qids=None):
 
 
 def stream_steps(w, base, a, k, table=None):
-    """Causal A3 schedule (DECISIONS.md 21): orders per decision point and allowance fractions."""
+    """Causal A3 schedule: orders per decision point and allowance fractions. The decision at token d only
+    sees the first d tokens; the full output is never used to choose bytes."""
     T = w['T']
     pts = list(range(0, T, k)) if T > 0 else [0]
     nxt = pts[1:] + [T]
