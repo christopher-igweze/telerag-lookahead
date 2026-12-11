@@ -80,7 +80,7 @@ This is the main result, for HyDE. The blue line is TeleRAG, the dashed green li
 
 Thanks Ifeanyi. Which idea matters most? This table shows how much of the gap each method closes on its own. Size-aware is the biggest single win, 47 to 77 percent. Streaming helps when the rewrite is long, like HyDE's fake answers, but on Iter-RetGen Llama's answers are only 3 or 4 words, so there is nothing to stream. The extras add little or nothing. One honest catch: size-aware wins by caching more, smaller clusters. The share of bytes it caches does not go up. So if search time depends on bytes rather than clusters, the gain shrinks.
 
-## Slide 12: Head to head with TeleRAG: speed, memory, overhead
+## Slide 12: TeleRAG vs Best: speed, memory, overhead
 
 **Benjamin**, about 50 seconds
 

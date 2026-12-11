@@ -373,7 +373,7 @@ function pair(acc, r, i) {
     "If search time depends on bytes, the gain shrinks."], RUST);
 }
 
-// 12. Head to head with TeleRAG (results/telerag_comparison.csv and telerag_overhead.csv, Stage 10)
+// 12. TeleRAG vs Best (results/telerag_comparison.csv and telerag_overhead.csv, Stage 10)
 {
   const load = (f) => {
     const l = fs.readFileSync(path.join(ROOT, "results", f), "utf8").trim().split("\n");
@@ -391,7 +391,7 @@ function pair(acc, r, i) {
   for (const [got, want] of [[f1(C("hyde", "7.0", "A1", "est_retrieval_ms")), "8.5"], [f1(C("hyde", "7.0", "Best", "est_retrieval_ms")), "2.7"],
     [f1(C("iter", "1.25", "Best", "est_retrieval_ms")), "77.1"], [f0(O("hyde", "extra_encode_gpu_ms")), "483"], [f1(O("hyde", "gpu_share_of_window_pct")), "10.1"], [f1(O("hyde", "cpu_share_of_window_pct")), "16.9"]])
     if (got !== want) throw new Error(`telerag csv gives ${got}, paper says ${want}`);
-  const s = slide("Head to head with TeleRAG: speed, memory, overhead", 2, 50,
+  const s = slide("TeleRAG vs Best: speed, memory, overhead", 2, 50,
     "How does Best compare with TeleRAG in practice? Here they are side by side, at the same GPU memory. " +
     `Best always hits more clusters. But on estimated search time, at small memory it is no faster: on HyDE at 1.25 GiB it is ${f1(C("hyde", "1.25", "Best", "est_retrieval_ms"))} against ${f1(C("hyde", "1.25", "A1", "est_retrieval_ms"))} milliseconds, because it caches many small clusters and leaves the big ones. ` +
     `With more memory it pulls ahead: on HyDE at 7 GiB it cuts the estimated search from ${f1(C("hyde", "7.0", "A1", "est_retrieval_ms"))} to ${f1(C("hyde", "7.0", "Best", "est_retrieval_ms"))} milliseconds. ` +
