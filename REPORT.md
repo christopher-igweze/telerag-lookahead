@@ -142,6 +142,57 @@ rank bucket were learned against nprobe 256 targets. At nprobe 128, plain A3 wit
 HyDE (65.4% vs 58.4%) and SubQuestion (50.3% vs 48.9%). A deployment should learn A4's table for the nprobe
 it serves.
 
+## Comparison with TeleRAG: speed, memory and cost
+
+Stage 10 (`src/s10_compare.py`) puts TeleRAG's rule (A1) and Best side by side at equal GPU memory, at
+nprobe 256, test-half means over 3 datasets x 3 splits (`results/telerag_comparison.csv`,
+`results/telerag_overhead.csv`). Scan time is an estimate: missed bytes divided by the 71.5 GB/s CPU scan
+rate measured on the Apple M4. No GPU search was timed.
+
+| Pipeline | GiB | Hit % TeleRAG | Hit % Best | Bytes % TeleRAG | Bytes % Best | Scan ms TeleRAG | Scan ms Best |
+|---|---|---|---|---|---|---|---|
+| HyDE | 1.25 | 28.5 | 45.9 | 28.5 | 26.7 | 46.1 | 47.3 |
+| | 2.5 | 50.7 | 71.0 | 51.2 | 52.7 | 31.8 | 31.5 |
+| | 7 | 86.0 | 98.2 | 86.7 | 96.3 | 8.5 | 2.7 |
+| SubQuestion | 1.25 | 25.7 | 37.2 | 25.9 | 22.1 | 103.1 | 104.0 |
+| | 2.5 | 45.4 | 56.2 | 46.2 | 41.9 | 85.5 | 87.0 |
+| | 7 | 79.3 | 84.6 | 80.4 | 81.0 | 41.6 | 41.5 |
+| Iter-RetGen | 1.25 | 45.2 | 61.9 | 44.7 | 41.9 | 73.5 | 77.1 |
+| | 2.5 | 76.7 | 85.0 | 76.8 | 74.6 | 31.8 | 35.0 |
+| | 7 | 98.1 | 98.9 | 98.2 | 98.5 | 2.4 | 2.0 |
+
+Cost per question (window = time the LLM is busy, prefill and decode, before q-out is ready, summed over
+rounds; extra encoder time at the 11.8 ms measured on the M4's GPU, about 35 ms on its CPU):
+
+| Pipeline | Window (s) | Encoder calls TeleRAG | Encoder calls Best | Best's extra encoder time (ms) |
+|---|---|---|---|---|
+| HyDE | 4.82 | 1 | 42.1 | 483 |
+| SubQuestion | 3.19 | 1 | 30.9 | 351 |
+| Iter-RetGen | 2.67 | 2 | 3.7 | 20 |
+| Self-RAG | n/a | 1 | 1 | 0 |
+
+- *Memory.* Both use the same budget. Best adds a 768 x 768 drift matrix (2.25 MiB) and a 128-entry A4
+  table, under 0.2% of the smallest budget. Best needs less memory for a given hit rate: 71.0% on HyDE at
+  2.5 GiB beats TeleRAG at 3 GiB (57.8%), and 98.2% at 7 GiB beats TeleRAG at 10 GiB (92.2%).
+- *Speed.* At 1.25 and 2.5 GiB Best's estimated scan is within 3.6 ms of TeleRAG's and slightly slower
+  in five of six cells, because it caches more small clusters and leaves more bytes behind. Even the
+  count oracle only gets HyDE at 1.25 GiB from 46.1 to 44.8 ms. At 7 GiB Best cuts HyDE's scan from 8.5 to
+  2.7 ms (68% less) and Iter-RetGen's from 2.4 to 2.0 ms; SubQuestion is unchanged.
+- *Compute.* TeleRAG encodes once per round. Best re-encodes the partial rewrite every 4 tokens: about 41
+  extra calls per HyDE question (0.48 s of GPU encoder time against a 4.8 s window). It also needs logged
+  rewrites for training and an A4 table learned for the nprobe being served. TeleRAG needs no training.
+- *No GPU: what this means.* We had no CUDA GPU, and this is the main limit on the comparison.
+  (1) No CPU to GPU copy, GPU search or end-to-end response was timed, so we report no speedup, and
+  TeleRAG's measured speedups (real NVIDIA GPU runs) are not on the same axis as our estimates.
+  (2) The scan estimate is byte-bound and ignores per-cluster costs (kernel launches, transfer setup),
+  which is where Best's cluster-count gains would pay off, so it is biased against Best at small budgets.
+  (3) The M4 has unified memory, so the copy TeleRAG hides does not exist there, and its scan rate is not
+  a server CPU's. (4) Our windows come from a 4-bit Llama 3.2 3B on the M4 (26 to 29 ms per token); a
+  GPU-served model decodes faster, so whether a 7 GiB copy (at least 0.23 s at PCIe 4.0 x16's 32 GB/s
+  peak) still fits the window, and how Best's encoder calls compete with the LLM on one GPU, would have to
+  be measured. (5) The 60 GiB vector file was deleted after Stage 5b, so a GPU rerun was not possible
+  before the deadline.
+
 ## Checks
 
 **Reproduction from TeleRAG's own logs (Stage 3).** This uses the repo's conventions and its GPT-3.5 and
@@ -186,8 +237,9 @@ in a full audit (decision 34).
 
 ## Limitations
 
-- **Simulation, not a GPU run.** Hit rates come from which clusters are cached when q-out is ready; no
-  transfer or search was timed. The fallback times are estimates from missed bytes and a measured CPU
+- **Simulation, not a GPU run.** We had no CUDA GPU, the largest limitation of this study. Hit rates come
+  from which clusters are cached when q-out is ready; no transfer, search or end-to-end response was timed,
+  so we report no speedup over TeleRAG (see Comparison with TeleRAG for what this changes). The fallback times are estimates from missed bytes and a measured CPU
   scan rate (71.5 GB/s on the M4).
 - **Hit rate counts clusters, not bytes.** The size-aware gains (A4 and Best at small budgets) come from
   caching more small clusters; they do not reduce the bytes left to search elsewhere. Which metric
