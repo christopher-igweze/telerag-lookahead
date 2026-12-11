@@ -20,6 +20,11 @@ _VENV = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.venv')
 _VENV_PY = os.path.join(_VENV, 'bin', 'python')  # a symlink to the base Python, so compare prefixes, not this path
 if os.path.exists(_VENV_PY) and os.path.realpath(sys.prefix) != os.path.realpath(_VENV):
     os.execv(_VENV_PY, [_VENV_PY, os.path.abspath(__file__), *sys.argv[1:]])
+# the demo replays the simulation's files, which only a full run creates
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if not os.path.exists(os.path.join(os.environ.get('STUDY_WORK', os.path.join(_ROOT, 'work')), 'sim', '_DONE')):
+    sys.exit('The demo needs the outputs of a full run. Run ./run_all.sh first (see README.md, about 11 hours),\n'
+             'or read results/demo/demo_replay.txt for a saved run of the demo.')
 
 import numpy as np
 import pandas as pd
