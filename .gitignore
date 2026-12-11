@@ -7,3 +7,6 @@ __pycache__/
 *.tmp
 src/.dl_vectors.lock
 scripts_watch.sh
+~$*
+.DS_Store
+.serena/
