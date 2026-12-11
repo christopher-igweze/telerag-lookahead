@@ -1,5 +1,5 @@
-pipeline,questions,window_s,a1_encodes,best_encodes,best_extra_encoder_ms
-hyde,3072,4.818,1.0,42.115,483.395
-subq,3072,3.185,1.0,30.879,351.292
-iter,3072,2.666,2.0,3.678,19.733
-selfrag,3072,,1.0,1.0,0.0
+pipeline,questions,window_s,a1_calls,best_calls,extra_calls,extra_rerank_ms,extra_encode_gpu_ms,extra_encode_cpu_ms,gpu_share_of_window_pct,cpu_share_of_window_pct,cpu_encode_ms
+hyde,3072,4.818,1.0,42.115,41.115,4.452,483.395,811.885,10.126,16.944,19.747
+subq,3072,3.185,1.0,30.879,29.879,3.236,351.292,590.013,11.13,18.624,19.747
+iter,3072,2.666,2.0,3.678,1.678,0.182,19.733,33.142,0.747,1.25,19.747
+selfrag,3072,,1.0,1.0,0.0,0.0,0.0,0.0,,,19.747
