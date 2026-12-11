@@ -66,9 +66,13 @@ Shared code: `common.py` (paths, crash-safe writers, encoder), `sim_core.py` (Te
 
 ## Demo
 
-After a full run, `src/demo.py` replays one saved rewrite token by token while TeleRAG and Best prefetch
-clusters, then prints each method's hit rate for that question next to the study-wide number.
-`results/demo/demo_replay.txt` is the output of the default run.
+The demo replays one saved rewrite token by token while TeleRAG and Best prefetch clusters, then prints
+each method's hit rate for that question next to the study-wide number. It reads the files a full run
+creates in `work/`, so it needs the run first:
+
+1. Run `./run_all.sh` as in [Run](#run) and wait for `all stages done` (about 11 hours). This installs
+   the Python packages, Ollama and the Llama model, downloads TeleRAG's files and builds `work/`.
+2. Then start the demo:
 
 ```bash
 .venv/bin/python src/demo.py                 # HyDE question, 1.25 GiB
@@ -76,3 +80,8 @@ clusters, then prints each method's hit rate for that question next to the study
 .venv/bin/python src/demo.py --live          # fresh rewrite from Ollama (needs `ollama serve`)
 .venv/bin/python src/demo.py --selfcheck     # replay hit rates must equal the simulation's
 ```
+
+Started before a full run, the demo stops with a message saying so.
+
+Without running anything, `results/demo/demo_replay.txt` shows the output of the default demo, and
+`results/` holds every table and figure in the paper.
