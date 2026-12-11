@@ -9,3 +9,4 @@ __pycache__/
 *.tmp
 src/.dl_vectors.lock
 .DS_Store
+*.log
