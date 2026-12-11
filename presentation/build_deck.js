@@ -373,7 +373,48 @@ function pair(acc, r, i) {
     "If search time depends on bytes, the gain shrinks."], RUST);
 }
 
-// 12. Demonstration
+// 12. Head to head with TeleRAG (results/telerag_comparison.csv and telerag_overhead.csv, Stage 10)
+{
+  const load = (f) => {
+    const l = fs.readFileSync(path.join(ROOT, "results", f), "utf8").trim().split("\n");
+    const h = l[0].split(",");
+    return l.slice(1).map((x) => Object.fromEntries(x.split(",").map((v, i) => [h[i], v])));
+  };
+  const cmp = load("telerag_comparison.csv"), ovh = load("telerag_overhead.csv");
+  const C = (p, b, pred, m) => {
+    const r = cmp.find((r) => r.pipeline === p && r.budget_gb === b && r.predictor === pred);
+    if (!r) throw new Error(`telerag_comparison.csv: missing ${p} ${b} ${pred}`);
+    return Number(r[m]);
+  };
+  const O = (p, m) => Number(ovh.find((r) => r.pipeline === p)[m]);
+  // the paper (Tables III and IV) quotes these; fail the build if the data moved
+  for (const [got, want] of [[f1(C("hyde", "7.0", "A1", "est_retrieval_ms")), "8.5"], [f1(C("hyde", "7.0", "Best", "est_retrieval_ms")), "2.7"],
+    [f1(C("iter", "1.25", "Best", "est_retrieval_ms")), "77.1"], [f0(O("hyde", "best_extra_encoder_ms")), "483"]])
+    if (got !== want) throw new Error(`telerag csv gives ${got}, paper says ${want}`);
+  const s = slide("Head to head with TeleRAG: speed, memory, cost", 2, 50,
+    "Our lecturer asked how we compare with TeleRAG in practice, so here it is side by side, at the same GPU memory. " +
+    `Best always hits more clusters. But on estimated search time, at small memory it is no faster: on HyDE at 1.25 GiB it is ${f1(C("hyde", "1.25", "Best", "est_retrieval_ms"))} against ${f1(C("hyde", "1.25", "A1", "est_retrieval_ms"))} milliseconds, because it caches many small clusters and leaves the big ones. ` +
+    `With more memory it pulls ahead: on HyDE at 7 GiB it cuts the estimated search from ${f1(C("hyde", "7.0", "A1", "est_retrieval_ms"))} to ${f1(C("hyde", "7.0", "Best", "est_retrieval_ms"))} milliseconds. ` +
+    `Memory is the same by design, and Best reaches TeleRAG's hit rates with less of it. The cost is compute: Best re-reads the rewrite every 4 tokens, about ${f0(O("hyde", "best_encodes") - 1)} extra encoder calls per HyDE question, half a second of GPU time inside a ${f1(O("hyde", "window_s"))} second window. ` +
+    "The big caveat: we had no GPU. These times are estimates from missed bytes on a Mac, not measured, so we cannot claim a speedup over TeleRAG's real GPU numbers.");
+  const rowsT = [["hyde", "HyDE"], ["subq", "SubQuestion"], ["iter", "Iter-RetGen"]].flatMap(([p, n]) => [["1.25", "1.25"], ["7.0", "7"]].map(([b, bl], i) => [p, i ? "" : n, b, bl]));
+  const data = [[th("Pipeline"), th("GiB", { align: "right" }), th("Hit T", { align: "right" }), th("Hit B", { align: "right" }), th("Scan T", { align: "right" }), th("Scan B", { align: "right" })]];
+  for (const [p, n, b, bl] of rowsT) {
+    const st = C(p, b, "A1", "est_retrieval_ms"), sb = C(p, b, "Best", "est_retrieval_ms");
+    const win = { bold: true, color: GREEN }, lose = { color: RUST };
+    data.push([cell(n), cell(bl, { align: "right" }),
+      cell(`${f1(C(p, b, "A1", "hit_pct"))}%`, { align: "right" }), cell(`${f1(C(p, b, "Best", "hit_pct"))}%`, { align: "right", ...win }),
+      cell(f1(st), { align: "right" }), cell(f1(sb), { align: "right", ...(sb < st - 0.5 ? win : sb > st + 0.5 ? lose : {}) })]);
+  }
+  table(s, data, { x: M, y: 1.45, w: 6.9, colW: [1.9, 0.8, 1.05, 1.05, 1.05, 1.05], rowH: 0.5, fontSize: 16 });
+  figCaption(s, "T = TeleRAG, B = Best, same GPU memory. Scan = estimated search time left over (ms), nprobe 256", M, 1.55 + 7 * 0.5, 6.9);
+  const rx = M + 7.2, rw = W - M - rx;
+  card(s, rx, 1.45, rw, 1.45, "Memory", ["Same budget by design.", `Best at 2.5 GiB (${f1(C("hyde", "2.5", "Best", "hit_pct"))}%) beats TeleRAG at 3 GiB (${f1(pct("hyde", "3.0", "A1", "hit"))}%) on HyDE.`], GREEN, { bodySize: 15, headSize: 17, gap: 3 });
+  card(s, rx, 3.0, rw, 1.45, "Compute", [`About ${f0(O("hyde", "best_encodes") - 1)} extra encoder calls per HyDE question:`, `${(O("hyde", "best_extra_encoder_ms") / 1000).toFixed(2)} s inside a ${f1(O("hyde", "window_s"))} s window. TeleRAG: 1 call.`], BLUE, { bodySize: 15, headSize: 17, gap: 3 });
+  card(s, rx, 4.55, rw, 1.95, "No GPU: the big caveat", ["Times are estimates from missed bytes on a Mac, not measured.", "So no speedup claim against TeleRAG's real GPU numbers."], RUST, { bodySize: 15, headSize: 17, gap: 3 });
+}
+
+// 13. Demonstration
 {
   const s = slide("Demonstration", 2, 0,
     "About 90 seconds, run live in a terminal. In the project folder run: python src/demo.py (a replay, needs no internet; it switches to the project's .venv by itself). " +
@@ -395,21 +436,21 @@ function pair(acc, r, i) {
   figCaption(s, "Figure 4: Demo output for one NQ question (results/demo/demo_replay.txt)", tx, 5.0, tw);
 }
 
-// 13. Discussion, limitations, future work
+// 14. Discussion, limitations, future work
 {
   const s = slide("Discussion, limitations and future work", 2, 35,
     "What does this mean? There is real room to improve TeleRAG's guess, and two simple ideas capture most of it. " +
     "Strengths: our code reproduces TeleRAG's numbers, the tests are fair, and everything runs on a laptop with public code. " +
-    "Limitations: it is a simulation, so we never timed a real GPU. We count clusters, not bytes. We used a smaller AI than TeleRAG did. " +
+    "Limitations: we had no GPU, so it is a simulation; search times are estimates, not measurements, and we cannot claim a real speedup. We count clusters, not bytes. We used a smaller AI than TeleRAG did. " +
     "And we tuned everything at one search depth. Next, we would run it on a real GPU and time it, and build a guess that counts bytes.");
   text(s, [B("Key implication: "), { text: "TeleRAG's guess has real headroom, and two simple ideas capture most of it." }], { x: M, y: 1.4, w: CW, h: 0.5, fontSize: 20 });
   const cw = (CW - 0.6) / 3, cy = 2.2, ch = 3.4;
   card(s, M, cy, cw, ch, "Strengths", ["Reproduces TeleRAG's numbers", "Fair train and test splits", "Runs on a laptop; code is public"], GREEN, { bodySize: 19, gap: 12 });
-  card(s, M + cw + 0.3, cy, cw, ch, "Limitations", ["Simulation: no real GPU timing", "Counts clusters, not bytes", "Smaller AI than TeleRAG (Llama 3.2 3B)", "Tuned at one search depth"], RUST, { bodySize: 19, gap: 12 });
+  card(s, M + cw + 0.3, cy, cw, ch, "Limitations", ["No GPU: times estimated, not measured", "Counts clusters, not bytes", "Smaller AI than TeleRAG (Llama 3.2 3B)", "Tuned at one search depth"], RUST, { bodySize: 19, gap: 12 });
   card(s, M + 2 * (cw + 0.3), cy, cw, ch, "Future work", ["Run on a real GPU and time it", "A guess that counts bytes", "Do the re-guessing on a separate chip"], BLUE, { bodySize: 19, gap: 12 });
 }
 
-// 14. Conclusion
+// 15. Conclusion
 {
   const s = slide("Conclusion", 2, 30,
     `To answer our questions. One: there is a lot of room. A perfect guess nearly doubles TeleRAG's hit rate at small memory, ${A1} to ${ORC} percent. ` +
@@ -425,7 +466,7 @@ function pair(acc, r, i) {
   table(s, data, { x: M, y: 1.5, w: CW, colW: [3.4, CW - 3.4], rowH: 0.7, fontSize: 19, border: [{ type: "none" }, { type: "none" }, { type: "solid", pt: 0.75, color: GRID }, { type: "none" }], fill: { color: BG } });
 }
 
-// 15. References
+// 16. References
 {
   const s = slide("References", null, 0, "Show only if asked.");
   const refs = [
@@ -448,7 +489,7 @@ function pair(acc, r, i) {
     { x: M, y: 6.4, w: CW, h: 0.4, fontSize: 11, color: MUTED, italic: true });
 }
 
-// 16. Questions
+// 17. Questions
 {
   const s = darkSlide(2, 0, "Invite questions. Use the likely questions and answers at the end of this script.", "Questions and discussion");
   text(s, "Questions and discussion", { x: M, y: 2.6, w: CW, h: 0.9, fontFace: SERIF, fontSize: 40, bold: true, color: CREAM });
