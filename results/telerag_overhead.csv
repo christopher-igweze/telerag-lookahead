@@ -1,0 +1,5 @@
+pipeline,questions,window_s,a1_encodes,best_encodes,best_extra_encoder_ms
+hyde,3072,4.818,1.0,42.115,483.395
+subq,3072,3.185,1.0,30.879,351.292
+iter,3072,2.666,2.0,3.678,19.733
+selfrag,3072,,1.0,1.0,0.0
