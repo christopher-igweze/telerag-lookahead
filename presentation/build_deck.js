@@ -389,14 +389,15 @@ function pair(acc, r, i) {
   const O = (p, m) => Number(ovh.find((r) => r.pipeline === p)[m]);
   // the paper (Tables III and IV) quotes these; fail the build if the data moved
   for (const [got, want] of [[f1(C("hyde", "7.0", "A1", "est_retrieval_ms")), "8.5"], [f1(C("hyde", "7.0", "Best", "est_retrieval_ms")), "2.7"],
-    [f1(C("iter", "1.25", "Best", "est_retrieval_ms")), "77.1"], [f0(O("hyde", "best_extra_encoder_ms")), "483"]])
+    [f1(C("iter", "1.25", "Best", "est_retrieval_ms")), "77.1"], [f0(O("hyde", "extra_encode_gpu_ms")), "483"], [f1(O("hyde", "gpu_share_of_window_pct")), "10.1"], [f1(O("hyde", "cpu_share_of_window_pct")), "16.9"]])
     if (got !== want) throw new Error(`telerag csv gives ${got}, paper says ${want}`);
-  const s = slide("Head to head with TeleRAG: speed, memory, cost", 2, 50,
-    "Our lecturer asked how we compare with TeleRAG in practice, so here it is side by side, at the same GPU memory. " +
+  const s = slide("Head to head with TeleRAG: speed, memory, overhead", 2, 50,
+    "How does Best compare with TeleRAG in practice? Here they are side by side, at the same GPU memory. " +
     `Best always hits more clusters. But on estimated search time, at small memory it is no faster: on HyDE at 1.25 GiB it is ${f1(C("hyde", "1.25", "Best", "est_retrieval_ms"))} against ${f1(C("hyde", "1.25", "A1", "est_retrieval_ms"))} milliseconds, because it caches many small clusters and leaves the big ones. ` +
     `With more memory it pulls ahead: on HyDE at 7 GiB it cuts the estimated search from ${f1(C("hyde", "7.0", "A1", "est_retrieval_ms"))} to ${f1(C("hyde", "7.0", "Best", "est_retrieval_ms"))} milliseconds. ` +
-    `Memory is the same by design, and Best reaches TeleRAG's hit rates with less of it. The cost is compute: Best re-reads the rewrite every 4 tokens, about ${f0(O("hyde", "best_encodes") - 1)} extra encoder calls per HyDE question, half a second of GPU time inside a ${f1(O("hyde", "window_s"))} second window. ` +
-    "The big caveat: we had no GPU. These times are estimates from missed bytes on a Mac, not measured, so we cannot claim a speedup over TeleRAG's real GPU numbers.");
+    `Memory is the same by design, and Best reaches TeleRAG's hit rates with less of it. The overhead is compute: Best re-reads the rewrite every 4 tokens, about ${f0(O("hyde", "extra_calls"))} extra encodings per HyDE question. ` +
+    `That is about ${f0(O("hyde", "gpu_share_of_window_pct"))} percent of the time the AI spends writing on the GPU, or ${f0(O("hyde", "cpu_share_of_window_pct"))} percent on the CPU, and it runs while the AI writes, so it adds no wait. ` +
+    "It also needs the AI's words as they stream, where TeleRAG only needs the question. The search times are estimates, as we explain under limitations.");
   const rowsT = [["hyde", "HyDE"], ["subq", "SubQuestion"], ["iter", "Iter-RetGen"]].flatMap(([p, n]) => [["1.25", "1.25"], ["7.0", "7"]].map(([b, bl], i) => [p, i ? "" : n, b, bl]));
   const data = [[th("Pipeline"), th("GiB", { align: "right" }), th("Hit T", { align: "right" }), th("Hit B", { align: "right" }), th("Scan T", { align: "right" }), th("Scan B", { align: "right" })]];
   for (const [p, n, b, bl] of rowsT) {
@@ -410,8 +411,11 @@ function pair(acc, r, i) {
   figCaption(s, "T = TeleRAG, B = Best, same GPU memory. Scan = estimated search time left over (ms), nprobe 256", M, 1.55 + 7 * 0.5, 6.9);
   const rx = M + 7.2, rw = W - M - rx;
   card(s, rx, 1.45, rw, 1.45, "Memory", ["Same budget by design.", `Best at 2.5 GiB (${f1(C("hyde", "2.5", "Best", "hit_pct"))}%) beats TeleRAG at 3 GiB (${f1(pct("hyde", "3.0", "A1", "hit"))}%) on HyDE.`], GREEN, { bodySize: 15, headSize: 17, gap: 3 });
-  card(s, rx, 3.0, rw, 1.45, "Compute", [`About ${f0(O("hyde", "best_encodes") - 1)} extra encoder calls per HyDE question:`, `${(O("hyde", "best_extra_encoder_ms") / 1000).toFixed(2)} s inside a ${f1(O("hyde", "window_s"))} s window. TeleRAG: 1 call.`], BLUE, { bodySize: 15, headSize: 17, gap: 3 });
-  card(s, rx, 4.55, rw, 1.95, "No GPU: the big caveat", ["Times are estimates from missed bytes on a Mac, not measured.", "So no speedup claim against TeleRAG's real GPU numbers."], RUST, { bodySize: 15, headSize: 17, gap: 3 });
+  card(s, rx, 3.0, rw, 3.5, "Overhead (HyDE, per question)", [
+    `${f0(O("hyde", "extra_calls"))} extra encodings; TeleRAG needs 1.`,
+    `${f0(O("hyde", "gpu_share_of_window_pct"))}% of the writing time on the GPU, ${f0(O("hyde", "cpu_share_of_window_pct"))}% on the CPU. Runs while the AI writes.`,
+    "Needs the AI's words as they stream.",
+    "Trained once, offline. TeleRAG: no training."], BLUE, { bodySize: 15, headSize: 17, gap: 3 });
 }
 
 // 13. Demonstration
