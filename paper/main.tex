@@ -28,7 +28,7 @@ Algoma University, Brampton, Ontario, Canada}}
 \maketitle
 
 \begin{abstract}
-TeleRAG's lookahead retrieval hides the cost of copying IVF clusters from CPU to GPU memory by prefetching clusters while a large language model rewrites the question into a retrieval query. It ranks clusters by the original question and fills a fixed byte budget nearest first. We ask how much of the gap to an oracle better prediction can close. Using TeleRAG's published IVF4096 index metadata, Contriever embeddings, its 3,072 benchmark questions and 12,288 streamed Llama 3.2 3B generations, we simulate cluster hit rates for the HyDE, SubQuestion, Iter-RetGen and Self-RAG pipelines at budgets from 1.25 to 10 GiB. The simulator exactly reproduces three of the four checkable TeleRAG hit rates. At 1.25 GiB a count oracle exceeds TeleRAG by 17.6 to 24.7 points. Ranking clusters by learned hit chance per byte closes 47 to 77 percent of this gap on the three generation pipelines, and re-ranking every 4 tokens from the partial rewrite adds 7.2 to 13.4 points on HyDE. A combined predictor closes 65 to 80 percent of the gap at 1.25 GiB (HyDE: 45.9 versus 28.5 percent). Popularity priors, learned drift and per-question budgets add little. The size-aware gains raise the share of clusters hit, not of bytes covered, and no GPU search was timed.
+TeleRAG's lookahead retrieval hides the cost of copying IVF clusters from CPU to GPU memory by prefetching clusters while a large language model rewrites the question into a retrieval query. It ranks clusters by the original question and fills a fixed byte budget nearest first. We ask how much of the gap to an oracle better prediction can close. Using TeleRAG's published IVF4096 index metadata, Contriever embeddings, its 3,072 benchmark questions and 12,288 streamed Llama 3.2 3B generations, we simulate cluster hit rates for the HyDE, SubQuestion, Iter-RetGen and Self-RAG pipelines at budgets from 1.25 to 10 GiB. The simulator exactly reproduces three of the four checkable TeleRAG hit rates. At 1.25 GiB a count oracle exceeds TeleRAG by 17.6 to 24.7 points. Ranking clusters by learned hit chance per byte closes 47 to 77 percent of this gap on the three generation pipelines, and re-ranking every 4 tokens from the partial rewrite adds 7.2 to 13.4 points on HyDE. A combined predictor closes 65 to 80 percent of the gap at 1.25 GiB (HyDE: 45.9 versus 28.5 percent). Popularity priors, learned drift and per-question budgets add little. The size-aware gains raise the share of clusters hit, not of bytes covered. Without a GPU we could not time transfers or searches; on estimated CPU fallback scan time, Best matches TeleRAG within 3.6 ms at 1.25 and 2.5 GiB and cuts HyDE's from 8.5 to 2.7 ms at 7 GiB, at the cost of re-encoding the partial rewrite every 4 tokens.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -49,6 +49,7 @@ We answer the question by simulation rather than by GPU measurement. The contrib
 \item Two oracles, one maximizing the number of target clusters cached and one maximizing the target bytes cached, which bound what any predictor can reach at a given budget.
 \item An evaluation of six predictor families (streaming re-prediction, size-aware ranking, popularity, learned drift, per-question budgets and their combination) on four pipelines, three datasets and five budgets, with hyperparameters chosen on held-out training splits.
 \item Evidence that size awareness and streaming close most of the gap at small budgets, together with a caveat: the size-aware gains come from caching more small clusters and do not raise byte coverage.
+\item A side-by-side comparison with TeleRAG at equal GPU memory on estimated retrieval time and on the predictor's compute cost, with an account of what the lack of a GPU leaves unmeasured.
 \end{itemize}
 
 \section{Background and Related Work}
@@ -228,11 +229,72 @@ The size-aware gains do not carry over to bytes (Fig.~\ref{fig:bytes}). At 1.25 
 \subsection{Robustness to nprobe}
 With the choices made at \texttt{nprobe} 256, Best still beats TeleRAG at \texttt{nprobe} 512 on every generation pipeline and budget (HyDE 27.7 versus 15.1 percent at 1.25 GiB). At \texttt{nprobe} 128 it beats TeleRAG on HyDE and SubQuestion but not on Iter-RetGen (69.0 versus 76.1 percent at 1.25 GiB), because A4's hit chances per rank bucket were learned against \texttt{nprobe} 256 targets; there, plain A3 also beats Best on HyDE (65.4 versus 58.4 percent) and SubQuestion (50.3 versus 48.9 percent). On the Self-RAG control, Best falls below TeleRAG at \texttt{nprobe} 128 (52.7 versus 61.2 percent at 1.25 GiB) and at \texttt{nprobe} 512 for 7 and 10 GiB (71.4 versus 82.3 percent at 7 GiB).
 
+\section{Comparison with TeleRAG: Speed and Cost}
+\label{sec:compare}
+
+Hit rate is the quantity TeleRAG's prefetching exists to raise, but a deployment cares about how long retrieval takes and what the predictor costs. Table~\ref{tab:compare} puts TeleRAG's rule (A1) and Best side by side at equal GPU memory, and Table~\ref{tab:cost} lists the extra work Best does per question. Both tables are at \texttt{nprobe} 256 and use the same test halves as Table~\ref{tab:main}.
+
+\begin{table}[t]
+\centering
+\caption{TeleRAG (T) against Best (B) at equal prefetch budget, \texttt{nprobe} 256. Bytes is the share of the target clusters' bytes cached. Scan time is an estimate: missed bytes divided by a CPU scan rate of 71.5 GB/s measured on an Apple M4; no GPU search was timed.}
+\label{tab:compare}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & & \multicolumn{2}{c}{Hit (\%)} & \multicolumn{2}{c}{Bytes (\%)} & \multicolumn{2}{c}{Scan (ms)} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+Pipeline & GiB & T & B & T & B & T & B \\
+\midrule
+HyDE & 1.25 & 28.5 & 45.9 & 28.5 & 26.7 & 46.1 & 47.3 \\
+ & 2.5 & 50.7 & 71.0 & 51.2 & 52.7 & 31.8 & 31.5 \\
+ & 7 & 86.0 & 98.2 & 86.7 & 96.3 & 8.5 & 2.7 \\
+\midrule
+SubQuestion & 1.25 & 25.7 & 37.2 & 25.9 & 22.1 & 103.1 & 104.0 \\
+ & 2.5 & 45.4 & 56.2 & 46.2 & 41.9 & 85.5 & 87.0 \\
+ & 7 & 79.3 & 84.6 & 80.4 & 81.0 & 41.6 & 41.5 \\
+\midrule
+Iter-RetGen & 1.25 & 45.2 & 61.9 & 44.7 & 41.9 & 73.5 & 77.1 \\
+ & 2.5 & 76.7 & 85.0 & 76.8 & 74.6 & 31.8 & 35.0 \\
+ & 7 & 98.1 & 98.9 & 98.2 & 98.5 & 2.4 & 2.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Cost per question. The window is the time the LLM is busy (prefill and decode) before $\qout$ is ready, summed over a question's rounds; encoder calls count the prefetch query and Best's partial rewrites (every 4 tokens). Extra encoder time uses the 11.8 ms measured on the M4's GPU (about 35 ms on its CPU).}
+\label{tab:cost}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+ & Window & \multicolumn{2}{c}{Encoder calls} & Best's extra \\
+\cmidrule(lr){3-4}
+Pipeline & (s) & T & B & encoder time (ms) \\
+\midrule
+HyDE & 4.82 & 1 & 42.1 & 483 \\
+SubQuestion & 3.19 & 1 & 30.9 & 351 \\
+Iter-RetGen & 2.67 & 2 & 3.7 & 20 \\
+Self-RAG & n/a & 1 & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Memory.} The comparison is at equal GPU memory: both methods copy at most the same budget $B$ of clusters. Best adds a $768 \times 768$ drift matrix (2.25 MiB) and a 128-entry A4 table per pipeline, under 0.2 percent of the smallest budget. Seen the other way, Best reaches a given hit rate with less memory: its 71.0 percent on HyDE at 2.5 GiB is more than TeleRAG reaches at 3 GiB (57.8 percent), and its 98.2 percent at 7 GiB is more than TeleRAG reaches at 10 GiB (92.2 percent).
+
+\textbf{Retrieval speed.} At small budgets the higher hit rate does not make retrieval faster. At 1.25 and 2.5 GiB Best's estimated scan time is within 3.6 ms of TeleRAG's and slightly slower in five of the six cells (Iter-RetGen 77.1 versus 73.5 ms at 1.25 GiB), because it caches more small clusters and leaves more bytes behind. Even the count oracle scans 44.8 ms on HyDE at 1.25 GiB against TeleRAG's 46.1 ms, so at this budget no choice of clusters makes a byte-bound scan much faster. The speed gain appears at 7 GiB, where Best cuts the estimated scan on HyDE from 8.5 to 2.7 ms (68 percent less) and on Iter-RetGen from 2.4 to 2.0 ms; SubQuestion is unchanged (41.6 versus 41.5 ms). All these differences are small next to the seconds of generation, which is why lookahead retrieval works: the copy is hidden inside the window, and only the leftover scan adds to the response time.
+
+\textbf{Compute cost.} TeleRAG encodes the prefetch query once per round. Best encodes the partial rewrite every 4 tokens, about 41 extra encoder calls per HyDE question and 30 per SubQuestion question, or 0.48 s and 0.35 s of encoder time on the M4's GPU against generation windows of 4.8 s and 3.2 s. The re-ranking itself costs 0.11 ms per decision. Best also needs logged rewrites to fit A4 and A6, and A4's table must be learned for the \texttt{nprobe} being served (Section~\ref{sec:limits}); TeleRAG's rule needs no training.
+
+\textbf{No GPU: what this means for the comparison.} We had no CUDA GPU, so every number here is simulated or estimated, and this is the main limit on the comparison. (1) We never measured a CPU to GPU copy, a GPU search or an end-to-end response time, so we cannot report a speedup over TeleRAG; TeleRAG's own speedups come from real runs on NVIDIA GPUs and cannot be placed on the same axis as our estimates. (2) The scan times model only a byte-bound CPU fallback. They ignore per-cluster costs (kernel launches, transfer setup), which is exactly where Best's gains in cluster count would pay off, so the estimate is biased against our method at small budgets. (3) Our machine, an Apple M4, has unified memory: the CPU and GPU share it, so the copy that TeleRAG hides does not exist there, and its 71.5 GB/s scan rate is not that of a server CPU. (4) Our generation windows come from a 4-bit Llama 3.2 3B on the M4 (26 to 29 ms per token). A GPU-served model decodes faster, the windows shrink, and whether a 7 GiB copy, at least 0.23 s at a PCIe 4.0 x16 link's 32 GB/s peak, still fits inside the window would have to be measured. Best's extra encoder calls would also compete with the LLM on the same GPU; on the M4 they slowed generation sharply (Section~\ref{sec:limits}). (5) The 60 GiB vector file was deleted after Stage 5b to free disk space, so a GPU rerun was not possible before the deadline.
+
 \section{Discussion and Limitations}
+\label{sec:limits}
 
 \textbf{Which metric matters.} Cluster hit rate counts clusters, not bytes. The size-aware gains at small budgets come from caching more small clusters; they leave the bytes a CPU fallback must scan unchanged. If search time is driven by the number of clusters that miss (for example, per-cluster launch or transfer overheads), the hit-rate gains translate into latency; if it is driven by bytes scanned, they do not, and only the streaming gains at larger budgets reduce the fallback work. Our simulation cannot tell which regime a real deployment is in.
 
-\textbf{Simulation, not a GPU run.} No transfer or search was timed. The fallback times are estimates from missed bytes and the measured CPU scan rate. Encoding partial rewrites competes with the LLM for the GPU; during development, running the encoder on the same GPU slowed generation sharply, so a deployment would need to encode on a separate device or the CPU.
+\textbf{Simulation, not a GPU run.} We had no CUDA GPU, which is the largest limitation of this study. No transfer, search or end-to-end response was timed, so we report hit rates and estimated scan times, not speedups, and our results cannot be compared directly with TeleRAG's measured latencies (Section~\ref{sec:compare} lists what this changes). The fallback times are estimates from missed bytes and the measured CPU scan rate. Encoding partial rewrites competes with the LLM for the GPU; during development, running the encoder on the same GPU slowed generation sharply, so a deployment would need to encode on a separate device or the CPU.
 
 \textbf{A different LLM.} Llama 3.2 3B (4-bit) stands in for GPT-3.5. HyDE passages reach the 256-token cap on 46 percent of NQ questions, SubQuestion produces a median of 4 to 6 sub-questions (GPT-3.5: 1 to 5) with about 0.5 percent Python code instead of questions, and Iter-RetGen answers are 3 to 4 tokens long. The streaming gains depend on the rewrite length, so they would be smaller with TeleRAG's shorter GPT-3.5 outputs.
 
@@ -242,7 +304,7 @@ With the choices made at \texttt{nprobe} 256, Best still beats TeleRAG at \textt
 
 \section{Conclusion}
 
-TeleRAG's lookahead rule leaves 17.6 to 24.7 points of cluster hit rate on the table at a 1.25 GiB budget. In our simulation, two cheap changes recover most of it: ranking clusters by learned hit chance per byte, which matters most at small budgets, and re-ranking from the partial rewrite every few tokens, which matters most when the rewrite is long. Together they close 65 to 80 percent of the gap at 1.25 GiB on the three generation pipelines, consistently across datasets. Popularity, learned drift and per-question budgets add little. Whether the hit-rate gains reduce end-to-end latency depends on whether search cost scales with missed clusters or missed bytes, which a GPU implementation would have to measure.
+TeleRAG's lookahead rule leaves 17.6 to 24.7 points of cluster hit rate on the table at a 1.25 GiB budget. In our simulation, two cheap changes recover most of it: ranking clusters by learned hit chance per byte, which matters most at small budgets, and re-ranking from the partial rewrite every few tokens, which matters most when the rewrite is long. Together they close 65 to 80 percent of the gap at 1.25 GiB on the three generation pipelines, consistently across datasets. Popularity, learned drift and per-question budgets add little. Against TeleRAG at equal memory, Best is no faster at small budgets on our byte-based estimate and clearly faster on HyDE at 7 GiB, and it costs about 30 to 40 extra encoder calls per question on long rewrites. Because we had no GPU, whether the hit-rate gains reduce end-to-end latency, which depends on whether search cost scales with missed clusters or missed bytes, is still open and needs a GPU implementation to measure.
 
 \section*{Code Availability}
 Code, configuration and result files are available at \url{https://github.com/christopher-igweze/telerag-lookahead}. A single script (\texttt{run\_all.sh}) reruns every stage and resumes after interruption.
