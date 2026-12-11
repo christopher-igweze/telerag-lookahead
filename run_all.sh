@@ -35,4 +35,5 @@ run s6_encode    s6_encode.py
 run s7_simulate  s7_simulate.py
 run s8_checks    s8_checks.py
 run s9_results   s9_results.py
+run s10_compare s10_compare.py
 echo "$(date '+%F %T') all stages done"
